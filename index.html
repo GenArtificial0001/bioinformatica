@@ -127,7 +127,12 @@
   #arrows button{
     width:40px; height:40px; border-radius:50%; border:1px solid var(--panel-line);
     background:rgba(10,18,38,.6); color:var(--text); font-size:16px; cursor:pointer;
+    display:flex; align-items:center; justify-content:center;
   }
+  #themeBtn svg{ width:18px; height:18px; }
+  #themeBtn .ic-moon{ display:none; }
+  html[data-theme="light"] #themeBtn .ic-sun{ display:none; }
+  html[data-theme="light"] #themeBtn .ic-moon{ display:block; }
   #arrows button:hover{ border-color:var(--cyan); color:var(--cyan); }
   #progress{
     position:fixed; left:0; top:0; height:3px; background:linear-gradient(90deg,var(--cyan),var(--violet));
@@ -351,6 +356,49 @@
   .closing-logo{ width:64px; opacity:.9; }
   .credit{ font-size:13px; color:var(--text-dim); margin-top:6px; }
   footer.foot{ position:absolute; bottom:22px; left:0; right:0; text-align:center; font-size:12px; color:var(--text-dim); z-index:2; }
+
+  /* -------- version clara -------- */
+  html[data-theme="light"]{
+    --bg:#f3f6fc; --bg2:#e6edf9; --panel:#ffffff; --panel-line:rgba(30,60,130,.16);
+    --cyan:#0284c7; --violet:#7c3aed; --rose:#e11d48; --mint:#059669;
+    --text:#0f1a33; --text-dim:#4b5b82;
+    color-scheme:light;
+  }
+  html[data-theme="light"] .glass{ background:linear-gradient(160deg, rgba(255,255,255,.96), rgba(236,242,252,.92)); box-shadow:0 24px 60px -36px rgba(20,40,90,.35); }
+  html[data-theme="light"] #arrows button{ background:rgba(255,255,255,.9); }
+  html[data-theme="light"] .die{ background:linear-gradient(160deg,#ffffff,#e8eef9); }
+  html[data-theme="light"] .orb.r{ background:radial-gradient(circle at 35% 30%, #e3f6fd, #c4e8f7); }
+  html[data-theme="light"] .orb.a{ background:radial-gradient(circle at 35% 30%, #f1e9ff, #dccbff); }
+  html[data-theme="light"] .codepanel{ --text:#eef3ff; --text-dim:#93a6d6; --cyan:#49e0ff; --violet:#a06bff; --mint:#38e8ae; --panel-line:rgba(130,170,255,.18); color:#eef3ff; }
+  html[data-theme="light"] .helix3d-wrap{ background:radial-gradient(ellipse at 50% 40%, rgba(2,132,199,.07), transparent 70%); }
+  html[data-theme="light"] .helix-legend{ background:rgba(255,255,255,.88); }
+  html[data-theme="light"] .helix-badge{ background:rgba(255,51,204,.08); }
+  html[data-theme="light"] .helix-badge b{ color:#86105e; }
+  html[data-theme="light"] .helix-badge span{ color:#a3157a; }
+  html[data-theme="light"] .helix-badge small{ color:#6b3a5c; }
+  html[data-theme="light"] .hx-lbl{ fill:#0f1a33; }
+  html[data-theme="light"] .hx-isla{ fill:#a3157a; }
+  html[data-theme="light"] .hx-nc{ fill:#4b5b82; }
+  html[data-theme="light"] svg [fill="#101d3a"],
+  html[data-theme="light"] svg [fill="#0a1430"],
+  html[data-theme="light"] svg [fill="#0d1733"],
+  html[data-theme="light"] svg [fill="#0f1c3a"]{ fill:#ffffff; }
+  html[data-theme="light"] svg [fill="#132248"]{ fill:#dfe7f5; }
+  html[data-theme="light"] svg [fill="#152a52"]{ fill:#d3def2; }
+  html[data-theme="light"] svg [fill="#1a2d57"]{ fill:#e6eefb; }
+  html[data-theme="light"] svg [fill="#1a3a66"]{ fill:#d9f2fc; }
+  html[data-theme="light"] svg [fill="#3a1a66"]{ fill:#ece2ff; }
+  html[data-theme="light"] svg text[fill="#fff"],
+  html[data-theme="light"] svg [fill="#eaf6ff"]{ fill:#0f1a33; }
+  html[data-theme="light"] svg [stroke="#eaf6ff"]{ stroke:#0f1a33; }
+  html[data-theme="light"] svg [fill="#93a6d6"]{ fill:#4b5b82; }
+  html[data-theme="light"] svg [stroke="#9fb3d9"]{ stroke:#4b5b82; }
+  html[data-theme="light"] svg [stroke="#49e0ff"]{ stroke:#0ea5e9; }
+  html[data-theme="light"] svg [fill="#49e0ff"]{ fill:#0ea5e9; }
+  html[data-theme="light"] #gradR stop:first-child{ stop-color:#f2fbff; }
+  html[data-theme="light"] #gradR stop:last-child{ stop-color:#cdeefb; }
+  html[data-theme="light"] #gradA stop:first-child{ stop-color:#f8f3ff; }
+  html[data-theme="light"] #gradA stop:last-child{ stop-color:#e2d4ff; }
 </style>
 </head>
 <body>
@@ -361,6 +409,10 @@
 <div id="arrows">
   <button id="up" aria-label="Anterior">↑</button>
   <button id="down" aria-label="Siguiente">↓</button>
+  <button id="themeBtn" aria-label="Cambiar a versión clara" title="Versión clara / oscura">
+    <svg class="ic-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4.2"/><path d="M12 2.5v2.2M12 19.3v2.2M2.5 12h2.2M19.3 12h2.2M5.3 5.3l1.6 1.6M17.1 17.1l1.6 1.6M5.3 18.7l1.6-1.6M17.1 6.9l1.6-1.6"/></svg>
+    <svg class="ic-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z"/></svg>
+  </button>
 </div>
 
 <!-- 1 — PORTADA -->
@@ -746,6 +798,7 @@
 
 <script>
 document.documentElement.classList.add('js');
+try{ if(localStorage.getItem('tema')==='light') document.documentElement.dataset.theme='light'; }catch(e){}
 
 /* ---------- ondas EEG: path sinusoidal animado (lineal/neón) ---------- */
 function wavePath(id, amp, freq, phaseSteps){
@@ -791,7 +844,8 @@ wavePath('wGamma', 4, 20);
   }
   function frame(){
     ctx.clearRect(0,0,w,h);
-    ctx.fillStyle = '#070c18';
+    const claro = document.documentElement.dataset.theme === 'light';
+    ctx.fillStyle = claro ? '#f3f6fc' : '#070c18';
     ctx.fillRect(0,0,w,h);
     for(const p of pts){
       p.x += p.vx; p.y += p.vy;
@@ -803,7 +857,7 @@ wavePath('wGamma', 4, 20);
         const dx=pts[i].x-pts[j].x, dy=pts[i].y-pts[j].y;
         const dist = Math.sqrt(dx*dx+dy*dy);
         if(dist<140){
-          ctx.strokeStyle = `rgba(73,224,255,${(1-dist/140)*0.22})`;
+          ctx.strokeStyle = claro ? `rgba(2,132,199,${(1-dist/140)*0.25})` : `rgba(73,224,255,${(1-dist/140)*0.22})`;
           ctx.lineWidth=1;
           ctx.beginPath(); ctx.moveTo(pts[i].x,pts[i].y); ctx.lineTo(pts[j].x,pts[j].y); ctx.stroke();
         }
@@ -821,6 +875,7 @@ wavePath('wGamma', 4, 20);
   window.addEventListener('resize', init);
   init();
   if(reduce){ frame(); } else { requestAnimationFrame(frame); }
+  window.addEventListener('temacambiado', ()=>{ if(reduce) frame(); });
 })();
 
 /* ---------- codigo en vivo: datos, resaltado y efecto de tipeo ---------- */
@@ -1164,21 +1219,27 @@ slides.forEach((s,i)=>{
 });
 const dotEls = Array.from(dotsWrap.children);
 
+// la pagina se desplaza dentro del <body> (no en la ventana): se mide con la posicion en pantalla
 function currentIndex(){
-  const y = window.scrollY + window.innerHeight/2;
+  const mitad = window.innerHeight/2;
   let idx=0;
-  slides.forEach((s,i)=>{ if(s.offsetTop <= y) idx=i; });
+  slides.forEach((s,i)=>{ if(s.getBoundingClientRect().top <= mitad) idx=i; });
   return idx;
+}
+function scroller(){
+  const b = document.body;
+  return b.scrollHeight > b.clientHeight + 1 ? b : (document.scrollingElement || document.documentElement);
 }
 function updateNav(){
   const idx = currentIndex();
   dotEls.forEach((d,i)=> d.classList.toggle('active', i===idx));
-  const pct = (window.scrollY)/(document.body.scrollHeight-window.innerHeight)*100;
+  const sc = scroller();
+  const pct = sc.scrollTop/(sc.scrollHeight-sc.clientHeight)*100;
   document.getElementById('progress').style.width = (isFinite(pct)?pct:0)+'%';
   checkPipePlay();
   checkCasesPlay();
 }
-window.addEventListener('scroll', updateNav, {passive:true});
+window.addEventListener('scroll', updateNav, {passive:true, capture:true});
 updateNav();
 setInterval(()=>{ checkPipePlay(); checkCasesPlay(); }, 400); // red de seguridad por si el scroll no dispara el evento
 
@@ -1190,7 +1251,23 @@ document.getElementById('up').addEventListener('click', ()=>{
   const i = Math.max(currentIndex()-1, 0);
   slides[i].scrollIntoView({behavior:'smooth'});
 });
+const themeBtn = document.getElementById('themeBtn');
+function marcarBotonTema(){
+  const claro = document.documentElement.dataset.theme === 'light';
+  themeBtn.setAttribute('aria-label', claro ? 'Cambiar a versión oscura' : 'Cambiar a versión clara');
+}
+themeBtn.addEventListener('click', ()=>{
+  const claro = document.documentElement.dataset.theme !== 'light';
+  if(claro) document.documentElement.dataset.theme = 'light';
+  else delete document.documentElement.dataset.theme;
+  try{ localStorage.setItem('tema', claro ? 'light' : 'dark'); }catch(e){}
+  marcarBotonTema();
+  window.dispatchEvent(new Event('temacambiado'));
+});
+marcarBotonTema();
+
 window.addEventListener('keydown', (e)=>{
+  if(e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
   if(['ArrowDown','PageDown',' '].includes(e.key)){ e.preventDefault(); document.getElementById('down').click(); }
   if(['ArrowUp','PageUp'].includes(e.key)){ e.preventDefault(); document.getElementById('up').click(); }
 });
@@ -1228,11 +1305,11 @@ window.addEventListener('keydown', (e)=>{
   const xIni = xDe(4) - 17, xFin = xDe(11) + 17;
   el('rect', {x:xIni, y:cy-R-34, width:xFin-xIni, height:2*R+68, rx:16,
     fill:'rgba(255,51,204,.08)', stroke:COLOR_ISLA, 'stroke-width':1.5, 'stroke-dasharray':'6 5'}, svg);
-  const tIsla = el('text', {x:(xIni+xFin)/2, y:cy+R+58, 'text-anchor':'middle',
+  const tIsla = el('text', {class:'hx-isla', x:(xIni+xFin)/2, y:cy+R+58, 'text-anchor':'middle',
     fill:'#ffc9ef', 'font-family':'Sora, Arial, sans-serif', 'font-size':14, 'font-weight':700}, svg);
   tIsla.textContent = 'isla C/G · posiciones 5 a 12';
   [[xDe(1.5), 'no codificante'], [xDe(13.5), 'no codificante']].forEach(([x,t])=>{
-    const e = el('text', {x, y:cy+R+58, 'text-anchor':'middle', fill:'#8fb6c9',
+    const e = el('text', {class:'hx-nc', x, y:cy+R+58, 'text-anchor':'middle', fill:'#8fb6c9',
       'font-family':'Sora, Arial, sans-serif', 'font-size':12}, svg);
     e.textContent = t;
   });
@@ -1248,7 +1325,7 @@ window.addEventListener('keydown', (e)=>{
     const nodos = [0,1].map(lado=>{
       const g = el('g', {}, front);
       const c = el('circle', {r:8, fill:color, filter:'url(#hxGlow)'}, g);
-      const t = el('text', {'text-anchor':'middle', 'dominant-baseline':'central', fill:'#eaf6ff',
+      const t = el('text', {class:'hx-lbl', 'text-anchor':'middle', 'dominant-baseline':'central', fill:'#eaf6ff',
         'font-family':'Fira Code, monospace', 'font-size':13, 'font-weight':700}, g);
       t.textContent = lado===0 ? secuencia[i] : complemento[secuencia[i]];
       return {g, c, t};
