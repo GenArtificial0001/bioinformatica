@@ -278,7 +278,6 @@
     border-radius:20px; overflow:hidden;
     background:radial-gradient(ellipse at 50% 40%, rgba(73,224,255,.07), transparent 70%);
   }
-  #helix3dCanvas{ width:100%; height:100%; display:block; }
   .helix-legend{
     position:absolute; left:14px; bottom:12px; display:flex; flex-direction:column; gap:6px;
     font-family:var(--font-b); font-size:12px; color:var(--text-dim);
@@ -1197,163 +1196,111 @@ window.addEventListener('keydown', (e)=>{
 });
 </script>
 
-<!-- helice 3D del ADN: Three.js, estilo visor molecular (PyMOL/Helixa) -->
-<script type="module">
-import * as THREE from './js/vendor/three.module.js';
-
+<script>
+// Hélice 3D del ADN: animación con CSS/SVG
 (function(){
   const wrap = document.getElementById('helix3dWrap');
   const canvas = document.getElementById('helix3dCanvas');
   if(!wrap || !canvas) return;
 
-  // misma secuencia y mismo resultado de Viterbi que el codigo de la diapositiva anterior
   const secuencia = "ATATGCGCGCGCTATA";
   const decodificado = "NNNNGGGGGGGGNNNN";
   const n = secuencia.length;
-  const COLOR_NORMAL = 0x38e8ae, COLOR_ISLA = 0xff33cc;
 
-  const scene = new THREE.Scene();
-  scene.fog = new THREE.Fog(0x070c18, 11, 23);
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
-  camera.position.set(0, 0, 15.5);
+  // Crear SVG con dos espirales representativas
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  svg.setAttribute('viewBox', '0 0 240 300');
+  svg.setAttribute('style', 'width:100%;height:100%;');
 
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.1;
+  // Espiral izquierda
+  let pathL = 'M 80 20';
+  for(let i=0; i<n; i++){
+    const y = 20 + (i/(n-1))*260;
+    const x = 80 + 25*Math.sin(i*0.8);
+    const color = decodificado[i] === 'G' ? '#ff33cc' : '#38e8ae';
 
-  function resize(){
-    const w = wrap.clientWidth, h = wrap.clientHeight;
-    if(w===0 || h===0) return;
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
-    renderer.setSize(w, h, false);
-    camera.aspect = w/h;
-    camera.updateProjectionMatrix();
-  }
+    // Círculo para cada base
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', x);
+    circle.setAttribute('cy', y);
+    circle.setAttribute('r', '5.5');
+    circle.setAttribute('fill', color);
+    circle.setAttribute('opacity', '0.8');
+    svg.appendChild(circle);
 
-  scene.add(new THREE.AmbientLight(0x3a4a7a, 1.5));
-  const key = new THREE.DirectionalLight(0xbcd6ff, 1.3);
-  key.position.set(4, 6, 8);
-  scene.add(key);
-  const rim = new THREE.PointLight(0x49e0ff, 1.6, 50);
-  rim.position.set(-7, 1, 5);
-  scene.add(rim);
-  const rim2 = new THREE.PointLight(0xff33cc, 1.2, 50);
-  rim2.position.set(5, 0, 4);
-  scene.add(rim2);
-
-  const dna = new THREE.Group();
-  const radius = 2.1, rise = 0.82, degPerBase = 32 * Math.PI/180;
-
-  // curva helicoidal continua y exacta (sin aproximar por splines) para una cinta lisa, sin "facetas"
-  class HelixCurve extends THREE.Curve{
-    constructor(side){ super(); this.side = side; }
-    getPoint(u, target = new THREE.Vector3()){
-      const t = u * (n-1);
-      const ang = t*degPerBase + this.side*Math.PI;
-      const y = (t - (n-1)/2) * rise;
-      return target.set(Math.cos(ang)*radius, y, Math.sin(ang)*radius);
+    // Línea de conexión
+    if(i > 0){
+      const py = 20 + ((i-1)/(n-1))*260;
+      const px = 80 + 25*Math.sin((i-1)*0.8);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', px);
+      line.setAttribute('y1', py);
+      line.setAttribute('x2', x);
+      line.setAttribute('y2', y);
+      line.setAttribute('stroke', '#3a7a9e');
+      line.setAttribute('stroke-width', '1.2');
+      svg.appendChild(line);
     }
   }
-  function pointAt(side, i){
-    const ang = i*degPerBase + side*Math.PI;
-    const y = (i - (n-1)/2) * rise;
-    return new THREE.Vector3(Math.cos(ang)*radius, y, Math.sin(ang)*radius);
-  }
 
-  const ribbonMat = new THREE.MeshPhysicalMaterial({
-    color:0x3aa0ff, roughness:.3, metalness:.05, clearcoat:.7, clearcoatRoughness:.2,
-    emissive:0x0c2a55, emissiveIntensity:.35
-  });
-  for(let side=0; side<2; side++){
-    const tube = new THREE.Mesh(new THREE.TubeGeometry(new HelixCurve(side), 240, 0.17, 12, false), ribbonMat);
-    dna.add(tube);
-  }
+  // Espiral derecha (paralela)
+  for(let i=0; i<n; i++){
+    const y = 20 + (i/(n-1))*260;
+    const x = 160 + 25*Math.sin(i*0.8+Math.PI);
+    const color = decodificado[i] === 'G' ? '#ff33cc' : '#38e8ae';
 
-  const rungGeo = new THREE.CylinderGeometry(0.1, 0.1, 1, 10);
-  function placeBetween(mesh, p1, p2){
-    const mid = p1.clone().add(p2).multiplyScalar(0.5);
-    const dir = p2.clone().sub(p1);
-    mesh.scale.set(1, dir.length(), 1);
-    mesh.position.copy(mid);
-    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
-  }
+    const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+    circle.setAttribute('cx', x);
+    circle.setAttribute('cy', y);
+    circle.setAttribute('r', '5.5');
+    circle.setAttribute('fill', color);
+    circle.setAttribute('opacity', '0.8');
+    svg.appendChild(circle);
 
-  function makeLabelSprite(text, color){
-    const cv = document.createElement('canvas'); cv.width = 96; cv.height = 96;
-    const ctx = cv.getContext('2d');
-    ctx.font = '800 64px Sora, Arial, sans-serif';
-    ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-    ctx.fillText(text, 48, 52);
-    const tex = new THREE.CanvasTexture(cv);
-    const mat = new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false });
-    const spr = new THREE.Sprite(mat);
-    spr.scale.set(0.62, 0.62, 1);
-    return spr;
-  }
-
-  const glowGeo = new THREE.SphereGeometry(0.17, 16, 16);
-  const haloGeo = new THREE.SphereGeometry(0.32, 16, 16);
-  const matCache = {};
-  function glowMat(hex){
-    if(!matCache[hex]) matCache[hex] = new THREE.MeshBasicMaterial({ color:hex });
-    return matCache[hex];
-  }
-  function haloMat(hex){
-    const k = 'h'+hex;
-    if(!matCache[k]) matCache[k] = new THREE.MeshBasicMaterial({ color:hex, transparent:true, opacity:.28, blending:THREE.AdditiveBlending, depthWrite:false });
-    return matCache[k];
-  }
-
-  for(let i=0;i<n;i++){
-    const p1 = pointAt(0,i), p2 = pointAt(1,i);
-    const esIsla = decodificado[i] === 'G';
-    const hex = esIsla ? COLOR_ISLA : COLOR_NORMAL;
-
-    const rung = new THREE.Mesh(rungGeo, ribbonMat);
-    placeBetween(rung, p1, p2);
-    dna.add(rung);
-
-    [p1,p2].forEach(p=>{
-      const glow = new THREE.Mesh(glowGeo, glowMat(hex)); glow.position.copy(p);
-      const halo = new THREE.Mesh(haloGeo, haloMat(hex)); halo.position.copy(p);
-      dna.add(glow, halo);
-      const label = makeLabelSprite(secuencia[i], '#eaf6ff');
-      label.position.copy(p.clone().multiplyScalar(1.22).setY(p.y));
-      dna.add(label);
-    });
-  }
-
-  dna.scale.setScalar(0.001);
-  scene.add(dna);
-
-  let revealed = false, visible = false, raf = null, popStart = 0;
-  function animate(now){
-    if(revealed){
-      const s = Math.min(1, (now-popStart)/900);
-      const eased = 1 - Math.pow(1-s, 3);
-      dna.scale.setScalar(0.001 + eased*0.999);
+    if(i > 0){
+      const py = 20 + ((i-1)/(n-1))*260;
+      const px = 160 + 25*Math.sin((i-1)*0.8+Math.PI);
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+      line.setAttribute('x1', px);
+      line.setAttribute('y1', py);
+      line.setAttribute('x2', x);
+      line.setAttribute('y2', y);
+      line.setAttribute('stroke', '#3a7a9e');
+      line.setAttribute('stroke-width', '1.2');
+      svg.appendChild(line);
     }
-    dna.rotation.y = now*0.00035;
-    renderer.render(scene, camera);
-    if(visible) raf = requestAnimationFrame(animate);
   }
 
-  const io = new IntersectionObserver((entries)=>{
-    entries.forEach(e=>{
-      if(e.isIntersecting){
-        if(!revealed){ revealed = true; popStart = performance.now(); }
-        if(!visible){ visible = true; resize(); raf = requestAnimationFrame(animate); }
-      } else if(visible){
-        visible = false;
-        if(raf) cancelAnimationFrame(raf);
-      }
-    });
-  }, {threshold:.3});
-  io.observe(wrap);
+  // Barras horizontales conectando las dos cadenas (rungs)
+  for(let i=0; i<n; i++){
+    const y = 20 + (i/(n-1))*260;
+    const x1 = 80 + 25*Math.sin(i*0.8);
+    const x2 = 160 + 25*Math.sin(i*0.8+Math.PI);
 
-  window.addEventListener('resize', resize);
-  resize();
+    const rung = document.createElementNS('http://www.w3.org/2000/svg', 'line');
+    rung.setAttribute('x1', x1);
+    rung.setAttribute('y1', y);
+    rung.setAttribute('x2', x2);
+    rung.setAttribute('y2', y);
+    rung.setAttribute('stroke', '#49e0ff');
+    rung.setAttribute('stroke-width', '0.8');
+    rung.setAttribute('opacity', '0.4');
+    svg.appendChild(rung);
+  }
+
+  canvas.appendChild(svg);
+
+  // Animación de rotación con CSS
+  svg.style.animation = 'rotateHelix 8s linear infinite';
+
+  const style = document.createElement('style');
+  style.textContent = `
+    @keyframes rotateHelix {
+      from { transform: rotateX(0deg) rotateY(0deg); }
+      to { transform: rotateX(5deg) rotateY(360deg); }
+    }
+  `;
+  document.head.appendChild(style);
 })();
 </script>
 </body>
