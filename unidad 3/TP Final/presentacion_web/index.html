@@ -1,0 +1,1360 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mente, Markov y Viterbi</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Sora:wght@400;600;700;800&family=Manrope:wght@400;500;600;700&family=Fira+Code:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  /* ============== DISEÑO ==============
+     Paleta: navy profundo + neón cian/violeta, continuando la estética
+     de las diapositivas originales (cerebro + EEG + Markov/Viterbi).
+     Tipografía: Sora (display, geométrica/técnica) + Manrope (cuerpo).
+     Layout: secciones a pantalla completa, scroll-snap vertical. */
+  :root{
+    --bg: #070c18;
+    --bg2: #0c1733;
+    --panel: #101d3a;
+    --panel-line: rgba(130,170,255,0.18);
+    --cyan: #49e0ff;
+    --violet: #a06bff;
+    --rose: #ff6f8f;
+    --mint: #38e8ae;
+    --text: #eef3ff;
+    --text-dim: #93a6d6;
+    --font-d: 'Sora', sans-serif;
+    --font-b: 'Manrope', sans-serif;
+  }
+  *{box-sizing:border-box; margin:0; padding:0;}
+  html,body{
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-b);
+    overflow-x:hidden;
+    scroll-behavior:smooth;
+  }
+  body{
+    height:100svh;
+    overflow-y:auto;
+    scroll-snap-type: y mandatory;
+  }
+  #net{
+    position:fixed; inset:0; z-index:0; pointer-events:none;
+    width:100%; height:100%;
+  }
+  section.slide{
+    position:relative;
+    min-height:100svh;
+    width:100%;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+    scroll-snap-align:start;
+    padding:48px 7vw 90px;
+    z-index:1;
+  }
+  .wrap{ max-width:1180px; width:100%; }
+  .eyebrow{
+    font-family:var(--font-d);
+    font-weight:700;
+    letter-spacing:.18em;
+    text-transform:uppercase;
+    font-size:clamp(11px,1.1vw,13px);
+    color:var(--cyan);
+    margin-bottom:18px;
+    display:flex; align-items:center; gap:10px;
+  }
+  .eyebrow::before{
+    content:""; width:28px; height:2px; background:var(--cyan);
+    box-shadow:0 0 8px var(--cyan);
+  }
+  h1,h2{
+    font-family:var(--font-d);
+    font-weight:800;
+    text-wrap:balance;
+    line-height:1.05;
+  }
+  h1{ font-size:clamp(34px,5.4vw,68px); }
+  h2{ font-size:clamp(26px,3.6vw,44px); }
+  .lede{
+    font-size:clamp(17px,1.9vw,22px);
+    color:var(--text-dim);
+    max-width:58ch;
+    line-height:1.55;
+    margin-top:18px;
+  }
+  .accent{
+    background:linear-gradient(90deg,var(--cyan),var(--violet));
+    -webkit-background-clip:text; background-clip:text; color:transparent;
+  }
+  .grid-2{ display:grid; grid-template-columns:1.1fr .9fr; gap:56px; align-items:center; }
+  @media (max-width:860px){ .grid-2{ grid-template-columns:1fr; } }
+  .glass{
+    background:linear-gradient(160deg, rgba(20,34,66,.75), rgba(10,18,38,.55));
+    border:1px solid var(--panel-line);
+    border-radius:20px;
+    backdrop-filter: blur(6px);
+    box-shadow: 0 30px 80px -40px rgba(0,0,0,.7);
+  }
+  .pill{
+    display:inline-flex; align-items:center; gap:8px;
+    border:1px solid var(--panel-line); border-radius:999px;
+    padding:6px 14px; font-size:13px; color:var(--text-dim);
+    font-family:var(--font-d); font-weight:600;
+  }
+  .num{ font-variant-numeric: tabular-nums; }
+
+  /* -------- reveal-on-scroll: fallback visible, JS progressively enhances -------- */
+  .r{ opacity:1; transform:none; }
+  .js .r{ opacity:0; transform:translateY(26px); transition:opacity .7s ease, transform .7s ease; }
+  .js .r.in{ opacity:1; transform:none; }
+  .r.d1.in{ transition-delay:.08s; } .r.d2.in{ transition-delay:.18s; }
+  .r.d3.in{ transition-delay:.28s; } .r.d4.in{ transition-delay:.38s; }
+
+  /* -------- nav -------- */
+  #dots{
+    position:fixed; right:22px; top:50%; transform:translateY(-50%);
+    z-index:5; display:flex; flex-direction:column; gap:12px;
+  }
+  #dots button{
+    width:9px; height:9px; border-radius:50%; border:1px solid var(--panel-line);
+    background:transparent; cursor:pointer; padding:0; transition:all .25s;
+  }
+  #dots button.active{ background:var(--cyan); box-shadow:0 0 10px var(--cyan); border-color:var(--cyan); transform:scale(1.3); }
+  #arrows{ position:fixed; left:22px; bottom:22px; z-index:5; display:flex; gap:10px; }
+  #arrows button{
+    width:40px; height:40px; border-radius:50%; border:1px solid var(--panel-line);
+    background:rgba(10,18,38,.6); color:var(--text); font-size:16px; cursor:pointer;
+  }
+  #arrows button:hover{ border-color:var(--cyan); color:var(--cyan); }
+  #progress{
+    position:fixed; left:0; top:0; height:3px; background:linear-gradient(90deg,var(--cyan),var(--violet));
+    z-index:6; box-shadow:0 0 10px var(--cyan); transition:width .25s;
+  }
+  @media (max-width:640px){ #dots, #arrows{ display:none; } }
+
+  /* -------- ondas EEG animadas (lineales / neon) -------- */
+  .wavebox{ position:relative; width:100%; overflow:hidden; }
+  .wavebox svg{ display:block; width:200%; height:100%; animation: slide 9s linear infinite; }
+  .wavebox.slow svg{ animation-duration:16s; }
+  @keyframes slide{ from{ transform:translateX(0);} to{ transform:translateX(-50%);} }
+  .bandrow{ display:flex; align-items:center; gap:14px; margin:10px 0; }
+  .bandlabel{ width:92px; font-family:var(--font-d); font-weight:700; font-size:13px; color:var(--text-dim); }
+  .bandfreq{ width:84px; font-size:12px; color:var(--text-dim); font-variant-numeric:tabular-nums; }
+
+  /* -------- hero brain (SVG nativo, sin imagen) -------- */
+  .brainwrap{ position:relative; display:flex; justify-content:center; }
+  .brainwrap svg{ width:min(420px,78vw); height:auto; overflow:visible; }
+  .hero-ring{ transform-box:fill-box; transform-origin:center; animation:heroRotate 40s linear infinite; }
+  .hero-ring.r2{ animation-duration:60s; animation-direction:reverse; }
+  @keyframes heroRotate{ to{ transform:rotate(360deg); } }
+  .hero-lobe{ animation:heroPulse 4.2s ease-in-out infinite; transform-box:fill-box; transform-origin:center; }
+  @keyframes heroPulse{ 0%,100%{ filter:drop-shadow(0 0 10px rgba(73,224,255,.55)); } 50%{ filter:drop-shadow(0 0 22px rgba(160,107,255,.75)); } }
+  .hero-node{ animation:heroBlink 2.4s ease-in-out infinite; }
+  .hero-node:nth-child(2){ animation-delay:.4s; } .hero-node:nth-child(3){ animation-delay:.8s; }
+  .hero-node:nth-child(4){ animation-delay:1.2s; } .hero-node:nth-child(5){ animation-delay:1.6s; }
+  @keyframes heroBlink{ 0%,100%{ opacity:.35; r:3; } 50%{ opacity:1; r:5; } }
+  .hero-wave{ animation:heroWave 2.6s ease-in-out infinite; }
+  .hero-wave.w2{ animation-delay:.3s; } .hero-wave.w3{ animation-delay:.6s; }
+  @keyframes heroWave{ 0%,100%{ opacity:.5; } 50%{ opacity:1; } }
+
+  /* -------- SI / NO: se van alternando en loop continuo -------- */
+  .sino-blink{ animation: sinoBlink 4s ease-in-out infinite; }
+  .sino-blink.sino-no{ animation-delay: -2s; }
+  @keyframes sinoBlink{ 0%{opacity:1;} 45%{opacity:1;} 50%{opacity:0;} 95%{opacity:0;} 100%{opacity:1;} }
+
+  /* -------- estados R/A -------- */
+  .states{ display:flex; align-items:center; justify-content:center; gap:70px; margin:40px 0; flex-wrap:wrap; }
+  .orb{
+    width:150px; height:150px; border-radius:50%;
+    display:flex; align-items:center; justify-content:center; flex-direction:column;
+    font-family:var(--font-d); font-weight:800; position:relative;
+  }
+  .orb span.big{ font-size:30px; }
+  .orb span.small{ font-size:12px; font-weight:600; color:var(--text-dim); margin-top:4px; }
+  .orb.r{ background:radial-gradient(circle at 35% 30%, #1a3a66, #0b1830); box-shadow:0 0 50px -10px var(--cyan), inset 0 0 0 1px rgba(73,224,255,.4); color:var(--cyan); animation: breathe 3.4s ease-in-out infinite; }
+  .orb.a{ background:radial-gradient(circle at 35% 30%, #3a1a66, #1a0b30); box-shadow:0 0 50px -10px var(--violet), inset 0 0 0 1px rgba(160,107,255,.4); color:var(--violet); animation: breathe 2.2s ease-in-out infinite; }
+  @keyframes breathe{ 0%,100%{ transform:scale(1);} 50%{ transform:scale(1.06);} }
+  .transition-arrows{ display:flex; flex-direction:column; align-items:center; gap:6px; font-size:12px; color:var(--text-dim); }
+  .transition-arrows .arrow-top, .transition-arrows .arrow-bot{ font-family:var(--font-d); font-weight:700; }
+
+  /* -------- maquina de estados R/A (SVG) -------- */
+  .statemachine{ margin:34px 0 6px; }
+  .sm-node{ transform-box:fill-box; transform-origin:center; filter:drop-shadow(0 0 22px rgba(73,224,255,.25)); }
+  .sm-a{ filter:drop-shadow(0 0 22px rgba(160,107,255,.3)); }
+  .sm-r{ animation:smbreathe 3.4s ease-in-out infinite; }
+  .sm-a{ animation:smbreathe 2.6s ease-in-out infinite; }
+  @keyframes smbreathe{ 0%,100%{ transform:scale(1);} 50%{ transform:scale(1.045);} }
+  .sm-flow{ stroke-dashoffset:0; animation:smflow 1.1s linear infinite; }
+  .sm-flow2{ animation-direction:reverse; }
+  @keyframes smflow{ to{ stroke-dashoffset:-32; } }
+  .sm-arc{ opacity:.9; }
+
+  /* -------- dado -------- */
+  .dice-row{ display:flex; gap:34px; justify-content:center; margin:46px 0; flex-wrap:wrap; }
+  .die{
+    width:82px; height:82px; border-radius:18px; display:flex; align-items:center; justify-content:center;
+    font-family:var(--font-d); font-weight:800; font-size:30px;
+    background:linear-gradient(160deg, var(--panel), #0a1430);
+    border:1px solid var(--panel-line);
+    animation: roll 2.6s cubic-bezier(.3,1.6,.4,1) infinite;
+  }
+  .die.n{ color:var(--cyan); box-shadow:0 0 30px -12px var(--cyan); }
+  .die.c{ color:var(--rose); box-shadow:0 0 30px -12px var(--rose); animation-duration:1.9s; }
+  @keyframes roll{ 0%,100%{ transform:rotate(0deg);} 10%{ transform:rotate(14deg);} 20%{ transform:rotate(-10deg);} 30%{ transform:rotate(0deg);} }
+
+  /* -------- trellis / viterbi -------- */
+  .trellis-wrap{ display:flex; justify-content:center; margin:40px 0 10px; }
+  .trellis-wrap svg{ max-width:100%; height:auto; }
+  .tlabel{ font-family:var(--font-d); font-weight:700; fill:var(--text-dim); font-size:15px; }
+  .path-glow{ filter:drop-shadow(0 0 6px var(--cyan)); }
+  .col{ opacity:1; transform:none; }
+  .js .col{ opacity:0; transform:translateY(26px) scale(.92); transition:opacity .9s ease, transform .9s ease; }
+  .trellis-wrap.play .col1{ opacity:1; transform:none; transition-delay:0s; }
+  .trellis-wrap.play .col2{ opacity:1; transform:none; transition-delay:.9s; }
+  .trellis-wrap.play .col3{ opacity:1; transform:none; transition-delay:1.8s; }
+  .trellis-wrap.play .path-glow{ stroke-dashoffset:0; transition:stroke-dashoffset 2.2s ease 1.6s; }
+  .hint{ text-align:center; font-size:12px; color:var(--text-dim); }
+
+  /* -------- pipeline desenlace -------- */
+  .pipe{ display:flex; align-items:center; justify-content:center; gap:0; flex-wrap:wrap; margin:36px 0; }
+  .node{
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    width:148px; height:118px; border-radius:16px; text-align:center; padding:10px;
+    font-family:var(--font-d); font-weight:700; font-size:13px; gap:6px;
+    background:var(--panel); border:1px solid var(--panel-line); flex-shrink:0;
+  }
+  .node small{ font-weight:500; color:var(--text-dim); font-size:11px; font-family:var(--font-b); }
+  .pipe-arrow{ font-size:22px; color:var(--cyan); margin:0 6px; flex-shrink:0; }
+  .branches{ display:flex; gap:14px; justify-content:center; margin-top:28px; flex-wrap:nowrap; }
+  .branch{
+    flex:1 1 0; min-width:0; max-width:220px; border-radius:16px; padding:16px 12px; text-align:center;
+    border:1px solid var(--panel-line);
+  }
+  .branch h4{ font-family:var(--font-d); font-size:14px; margin-bottom:6px; }
+  .branch p{ font-size:12px; color:var(--text-dim); line-height:1.45; }
+  .branch.drone{ background:linear-gradient(160deg, rgba(73,224,255,.12), transparent); }
+  .branch.home{ background:linear-gradient(160deg, rgba(160,107,255,.12), transparent); }
+  .branch.coma{ background:linear-gradient(160deg, rgba(255,111,143,.16), transparent); border-color:rgba(255,111,143,.4); }
+  .branch.ela{ background:linear-gradient(160deg, rgba(255,184,77,.16), transparent); border-color:rgba(255,184,77,.4); }
+  .nicon{ display:inline-flex; width:26px; height:26px; align-items:center; justify-content:center; }
+  .nicon svg{ width:24px; height:24px; }
+  .branch h4{ display:flex; align-items:center; justify-content:center; gap:8px; }
+
+  /* -------- casos reales: Owen / Google-Yahoo -------- */
+  .cases{ display:flex; gap:22px; justify-content:center; margin-top:30px; flex-wrap:wrap; }
+  .casecard{
+    width:320px; border-radius:18px; padding:22px 22px; text-align:left;
+  }
+  .casecard h4{ font-family:var(--font-d); font-size:16px; margin-bottom:8px; display:flex; align-items:center; gap:9px; }
+  .casecard .cyear{ font-weight:500; color:var(--text-dim); font-size:12px; }
+  .casecard p{ font-size:13.5px; color:var(--text-dim); line-height:1.55; }
+  .casecard.owen{ border-color:rgba(255,111,143,.4); }
+  .casecard.markov{ border-color:rgba(73,224,255,.4); }
+
+  /* -------- resumen final animado -------- */
+  .recap{ display:flex; gap:20px; justify-content:center; margin-top:32px; flex-wrap:wrap; }
+  .recapcard{
+    width:230px; border-radius:18px; padding:26px 18px; text-align:center;
+    background:linear-gradient(160deg, rgba(20,34,66,.75), rgba(10,18,38,.55));
+    border:1px solid var(--panel-line);
+  }
+  .recapicon-circle{
+    width:52px; height:52px; border-radius:50%; margin:0 auto 16px;
+    display:flex; align-items:center; justify-content:center;
+    background:rgba(255,255,255,.05); border:1.5px solid currentColor;
+  }
+  .recapicon-circle svg{ width:26px; height:26px; }
+  .recapcard h4{ font-family:var(--font-d); font-size:14.5px; margin-bottom:12px; color:var(--text); }
+  .recapcard .recapmono{ font-family:'Fira Code',monospace; font-size:15px; margin:5px 0; }
+  .recapcard .recapnote{ font-size:12px; color:var(--text-dim); margin-top:8px; line-height:1.4; }
+
+  /* -------- helice 3D del ADN (Three.js, estilo visor molecular) -------- */
+  .helix3d-wrap{
+    position:relative; display:flex; justify-content:center; align-items:center;
+    margin:34px auto 8px; width:100%; max-width:560px; height:440px;
+    border-radius:20px; overflow:hidden;
+    background:radial-gradient(ellipse at 50% 40%, rgba(73,224,255,.07), transparent 70%);
+  }
+  #helix3dCanvas{ width:100%; height:100%; display:block; }
+  .helix-legend{
+    position:absolute; left:14px; bottom:12px; display:flex; flex-direction:column; gap:6px;
+    font-family:var(--font-b); font-size:12px; color:var(--text-dim);
+    background:rgba(7,14,30,.55); border:1px solid var(--panel-line); border-radius:10px;
+    padding:8px 12px; backdrop-filter:blur(4px);
+  }
+  .helix-legend span{ display:flex; align-items:center; gap:7px; }
+  .helix-legend i{ width:10px; height:10px; border-radius:50%; display:inline-block; flex-shrink:0; }
+  .helix-badge{
+    position:absolute; top:14px; right:14px; max-width:260px; pointer-events:none;
+    background:rgba(255,51,204,.14); border:1.5px solid #ff33cc; border-radius:12px;
+    padding:9px 13px; backdrop-filter:blur(4px);
+  }
+  .helix-badge b{ display:block; font-family:var(--font-d); font-size:13px; color:#ffeaf9; letter-spacing:.02em; }
+  .helix-badge span{ display:block; font-size:11px; color:#ffc9ef; margin-top:3px; line-height:1.4; }
+  .helix-badge small{ display:block; font-size:10.5px; color:#dba9ca; margin-top:5px; line-height:1.4; }
+
+  /* -------- aparicion escalonada (pipe / branches) -------- */
+  .stagger > *{ opacity:1; transform:none; }
+  .js .stagger > *{ opacity:0; transform:translateY(28px) scale(.9); transition:opacity .8s ease, transform .8s ease; }
+  .stagger.play > *{ opacity:1; transform:none; }
+  .stagger.play > *:nth-child(1){ transition-delay:0s; }
+  .stagger.play > *:nth-child(2){ transition-delay:.35s; }
+  .stagger.play > *:nth-child(3){ transition-delay:.7s; }
+  .stagger.play > *:nth-child(4){ transition-delay:1.05s; }
+  .stagger.play > *:nth-child(5){ transition-delay:1.4s; }
+  .stagger.play > *:nth-child(6){ transition-delay:1.75s; }
+  .stagger.play > *:nth-child(7){ transition-delay:2.1s; }
+
+  /* -------- codigo en vivo (terminal animada) -------- */
+  .codepanel{
+    width:100%; max-width:900px; margin:0 auto; border-radius:16px; overflow:hidden;
+    background:#0a1228; border:1px solid var(--panel-line);
+    box-shadow:0 30px 80px -30px rgba(0,0,0,.8);
+    font-family:'Fira Code', monospace;
+  }
+  .codebar{
+    display:flex; align-items:center; gap:8px; padding:10px 14px;
+    background:#0d1733; border-bottom:1px solid var(--panel-line);
+  }
+  .codebar .dot{ width:11px; height:11px; border-radius:50%; }
+  .codebar .dot.r{ background:#ff6159; } .codebar .dot.y{ background:#ffbd2e; } .codebar .dot.g{ background:#28c941; }
+  .tabs{ display:flex; gap:6px; margin-left:16px; flex-wrap:wrap; }
+  .tabs button{
+    font-family:var(--font-b); font-weight:600; font-size:12px; color:var(--text-dim);
+    background:transparent; border:1px solid transparent; border-radius:8px;
+    padding:5px 10px; cursor:pointer;
+  }
+  .tabs button.active{ color:var(--cyan); background:rgba(73,224,255,.1); border-color:rgba(73,224,255,.35); }
+  .codebody{
+    padding:16px 22px; font-size:12.5px; line-height:1.55; height:min(42vh,360px);
+    white-space:pre; overflow:auto; cursor:pointer;
+  }
+  .codebody .ln{ display:block; }
+  .cursor-blink{ display:inline-block; width:8px; height:15px; background:var(--cyan); vertical-align:-2px; animation:blink 1s step-end infinite; box-shadow:0 0 6px var(--cyan); }
+  @keyframes blink{ 50%{ opacity:0; } }
+  .tok-com{ color:#5f7099; font-style:italic; }
+  .tok-str{ color:#ff9d7a; }
+  .tok-num{ color:#a06bff; }
+  .tok-kw{ color:#49e0ff; font-weight:600; }
+  .hint{ text-align:center; font-size:12px; color:var(--text-dim); margin-top:10px; }
+  .output{
+    max-width:900px; margin:16px auto 0; border-radius:14px; padding:16px 22px;
+    background:rgba(56,232,174,.07); border:1px solid rgba(56,232,174,.35);
+    font-family:'Fira Code', monospace; font-size:13px; color:var(--mint);
+    opacity:0; transform:translateY(8px); transition:opacity .5s ease, transform .5s ease;
+    white-space:pre-wrap;
+  }
+  .output.show{ opacity:1; transform:none; }
+
+  .closing-logo{ width:64px; opacity:.9; }
+  .credit{ font-size:13px; color:var(--text-dim); margin-top:6px; }
+  footer.foot{ position:absolute; bottom:22px; left:0; right:0; text-align:center; font-size:12px; color:var(--text-dim); z-index:2; }
+</style>
+</head>
+<body>
+
+<canvas id="net"></canvas>
+<div id="progress" style="width:0%"></div>
+<div id="dots"></div>
+<div id="arrows">
+  <button id="up" aria-label="Anterior">↑</button>
+  <button id="down" aria-label="Siguiente">↓</button>
+</div>
+
+<!-- 1 — PORTADA -->
+<section class="slide" id="s1">
+  <div class="wrap grid-2">
+    <div>
+      <div class="eyebrow r">Bioinformática · UNAJ · Unidad 3</div>
+      <h1 class="r d1">¿Puede tu mente<br><span class="accent">mover algo sin tocarlo?</span></h1>
+      <p class="lede r d2">Modelos Ocultos de Markov y el algoritmo de Viterbi, aplicados a la comunicación cerebro-computadora mediante ondas cerebrales.</p>
+      <div class="r d3" style="margin-top:28px; display:flex; gap:10px; flex-wrap:wrap;">
+        <span class="pill">Alumno: Jorge O. Gamez</span>
+        <span class="pill">Ingeniería en Informática</span>
+      </div>
+    </div>
+    <div class="brainwrap r d2">
+      <svg viewBox="0 0 400 400">
+        <defs>
+          <radialGradient id="heroGlow" cx="50%" cy="46%" r="55%">
+            <stop offset="0%" stop-color="#bfe9ff" stop-opacity=".9"/>
+            <stop offset="45%" stop-color="#49e0ff" stop-opacity=".35"/>
+            <stop offset="100%" stop-color="#49e0ff" stop-opacity="0"/>
+          </radialGradient>
+        </defs>
+
+        <!-- anillos circuito, rotan lento -->
+        <circle class="hero-ring" cx="200" cy="200" r="182" fill="none" stroke="rgba(73,224,255,.35)" stroke-width="1.4" stroke-dasharray="2 10"/>
+        <circle class="hero-ring r2" cx="200" cy="200" r="158" fill="none" stroke="rgba(160,107,255,.3)" stroke-width="1.2" stroke-dasharray="1 8"/>
+
+        <!-- ondas EEG a la izquierda -->
+        <path class="hero-wave w1" d="M15,130 Q35,105 55,130 T95,130 T135,130" fill="none" stroke="#49e0ff" stroke-width="2.2" stroke-linecap="round"/>
+        <path class="hero-wave w2" d="M15,205 Q35,175 55,205 T95,205 T135,205" fill="none" stroke="#a06bff" stroke-width="2.2" stroke-linecap="round"/>
+        <path class="hero-wave w3" d="M15,280 Q35,255 55,280 T95,280 T135,280" fill="none" stroke="#49e0ff" stroke-width="2.2" stroke-linecap="round"/>
+
+        <!-- resplandor central -->
+        <circle cx="200" cy="196" r="120" fill="url(#heroGlow)"/>
+
+        <!-- cerebro (dos lobulos + pliegues) -->
+        <g transform="translate(80,76) scale(10)" fill="none" stroke="#eaf6ff" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+          <path class="hero-lobe" d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5h1a3 3 0 0 0 3-3V7a3 3 0 0 0-1-3z" stroke="#49e0ff"/>
+          <path class="hero-lobe" d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5h-1a3 3 0 0 1-3-3V7a3 3 0 0 1 1-3z" stroke="#a06bff" style="animation-delay:.3s"/>
+          <line x1="12" y1="7" x2="12" y2="19" stroke="#eaf6ff" stroke-width="1"/>
+          <path d="M6.5 9.5c1 .6 1 1.8 0 2.4M6 13.5c1 .5 1 1.6 0 2.2" stroke="#49e0ff" stroke-width=".9" opacity=".8"/>
+          <path d="M17.5 9.5c-1 .6-1 1.8 0 2.4M18 13.5c-1 .5-1 1.6 0 2.2" stroke="#a06bff" stroke-width=".9" opacity=".8"/>
+        </g>
+
+        <!-- nodos que titilan -->
+        <g fill="#eaf6ff">
+          <circle class="hero-node" cx="150" cy="150" r="4"/>
+          <circle class="hero-node" cx="250" cy="145" r="4"/>
+          <circle class="hero-node" cx="200" cy="120" r="4"/>
+          <circle class="hero-node" cx="165" cy="240" r="4"/>
+          <circle class="hero-node" cx="245" cy="235" r="4"/>
+        </g>
+      </svg>
+    </div>
+  </div>
+  <footer class="foot r d4">Desplazate hacia abajo ↓</footer>
+</section>
+
+<!-- 2 — MOTIVACION -->
+<section class="slide" id="s2">
+  <div class="wrap">
+    <div class="eyebrow r">El problema, en criollo</div>
+    <h2 class="r d1">Cada estado mental se traduce<br>en impulsos eléctricos.</h2>
+    <p class="lede r d2">El problema es que esos impulsos son muy variables y no siguen un patrón lineal: no alcanza con mirarlos para entender qué significan. Solo vemos <b style="color:var(--text)">cómo vibran</b> — nunca <b style="color:var(--text)">en qué estado mental</b> está la persona.</p>
+
+    <div class="glass r d3" style="padding:26px 30px; margin-top:34px;">
+      <div class="bandrow" style="--c:#7c5cff"><span class="bandlabel" style="color:#9c8bff">Delta</span><span class="bandfreq">0.5–4 Hz</span><div class="wavebox" style="height:30px;"><svg viewBox="0 0 1600 30" preserveAspectRatio="none"><path id="wDelta" fill="none" stroke="#9c8bff" stroke-width="2.4"/></svg></div></div>
+      <div class="bandrow"><span class="bandlabel" style="color:#6ea8ff">Theta</span><span class="bandfreq">4–8 Hz</span><div class="wavebox" style="height:30px;"><svg viewBox="0 0 1600 30" preserveAspectRatio="none"><path id="wTheta" fill="none" stroke="#6ea8ff" stroke-width="2.4"/></svg></div></div>
+      <div class="bandrow"><span class="bandlabel" style="color:#49e0ff">Alfa</span><span class="bandfreq">8–13 Hz</span><div class="wavebox" style="height:30px;"><svg viewBox="0 0 1600 30" preserveAspectRatio="none"><path id="wAlfa" fill="none" stroke="#49e0ff" stroke-width="2.4"/></svg></div></div>
+      <div class="bandrow"><span class="bandlabel" style="color:#a06bff">Beta</span><span class="bandfreq">13–30 Hz</span><div class="wavebox" style="height:30px;"><svg viewBox="0 0 1600 30" preserveAspectRatio="none"><path id="wBeta" fill="none" stroke="#a06bff" stroke-width="2.4"/></svg></div></div>
+      <div class="bandrow"><span class="bandlabel" style="color:#ff6f8f">Gamma</span><span class="bandfreq">&gt;30 Hz</span><div class="wavebox" style="height:30px;"><svg viewBox="0 0 1600 30" preserveAspectRatio="none"><path id="wGamma" fill="none" stroke="#ff6f8f" stroke-width="2.4"/></svg></div></div>
+    </div>
+
+    <h2 class="r d4" style="margin-top:34px; font-size:clamp(22px,3vw,30px);">Lo que se mide <span style="color:var(--text-dim)">≠</span> <span class="accent">lo que se piensa.</span></h2>
+  </div>
+</section>
+
+<!-- 3 — LA IDEA (HMM), aplicada directo a las ondas cerebrales -->
+<section class="slide" id="s3">
+  <div class="wrap">
+    <div class="eyebrow r">La idea central</div>
+    <h2 class="r d1">Esos impulsos esconden<br>un secreto.</h2>
+    <p class="lede r d2">No podés ver si una persona está relajada o concentrada. Pero ese estado genera una frecuencia: la onda que midió su cerebro en ese instante. <b style="color:var(--text)">Eso es un Modelo Oculto de Markov</b>: algo escondido (el estado mental) que genera pistas medibles (la onda).</p>
+
+    <div class="statemachine r d3">
+      <svg viewBox="0 0 640 230" width="100%" style="max-width:640px; display:block; margin:0 auto; overflow:visible;">
+        <defs>
+          <radialGradient id="gradR" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stop-color="#1e3f72"/><stop offset="100%" stop-color="#0a1630"/>
+          </radialGradient>
+          <radialGradient id="gradA" cx="35%" cy="30%" r="75%">
+            <stop offset="0%" stop-color="#3f1e72"/><stop offset="100%" stop-color="#1a0a30"/>
+          </radialGradient>
+          <marker id="arrowC" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#49e0ff"/></marker>
+          <marker id="arrowV" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#a06bff"/></marker>
+        </defs>
+
+        <!-- self-loop R (arriba) -->
+        <path class="sm-arc" d="M 120,70 A 46,34 0 1 1 210,70" fill="none" stroke="#49e0ff" stroke-width="3" marker-end="url(#arrowC)"/>
+        <text x="165" y="26" text-anchor="middle" fill="#49e0ff" font-family="Sora" font-weight="700" font-size="17">70%</text>
+
+        <!-- self-loop A (arriba) -->
+        <path class="sm-arc" d="M 430,70 A 46,34 0 1 1 520,70" fill="none" stroke="#a06bff" stroke-width="3" marker-end="url(#arrowV)"/>
+        <text x="475" y="26" text-anchor="middle" fill="#a06bff" font-family="Sora" font-weight="700" font-size="17">60%</text>
+
+        <!-- R -> A (curva superior) -->
+        <path class="sm-flow sm-flow1" d="M 230,110 Q 320,70 410,110" fill="none" stroke="#49e0ff" stroke-width="3" marker-end="url(#arrowC)" stroke-dasharray="6 10"/>
+        <text x="320" y="78" text-anchor="middle" fill="#49e0ff" font-family="Sora" font-weight="700" font-size="16">30%</text>
+
+        <!-- A -> R (curva inferior) -->
+        <path class="sm-flow sm-flow2" d="M 410,150 Q 320,196 230,150" fill="none" stroke="#a06bff" stroke-width="3" marker-end="url(#arrowV)" stroke-dasharray="6 10"/>
+        <text x="320" y="210" text-anchor="middle" fill="#a06bff" font-family="Sora" font-weight="700" font-size="16">40%</text>
+
+        <!-- nodos -->
+        <circle class="sm-node sm-r" cx="165" cy="130" r="62" fill="url(#gradR)" stroke="#49e0ff" stroke-width="2.5"/>
+        <text x="165" y="124" text-anchor="middle" fill="#49e0ff" font-family="Sora" font-weight="800" font-size="30">R</text>
+        <text x="165" y="150" text-anchor="middle" fill="#93a6d6" font-family="Manrope" font-weight="700" font-size="13">Relajado</text>
+
+        <circle class="sm-node sm-a" cx="475" cy="130" r="62" fill="url(#gradA)" stroke="#a06bff" stroke-width="2.5"/>
+        <text x="475" y="124" text-anchor="middle" fill="#a06bff" font-family="Sora" font-weight="800" font-size="30">A</text>
+        <text x="475" y="150" text-anchor="middle" fill="#93a6d6" font-family="Manrope" font-weight="700" font-size="13">Atención</text>
+      </svg>
+    </div>
+    <p class="lede r d4" style="margin:14px auto 0; text-align:center;">El cerebro tiende a <b style="color:var(--text)">quedarse un rato</b> en cada estado antes de cambiar — no salta al azar en cada instante. Cada estado, además, deja una pista distinta: <span style="color:var(--cyan)">Relajado</span> tiende a emitir más onda α; <span style="color:var(--violet)">Atención</span>, más onda β.</p>
+  </div>
+</section>
+
+<!-- 6 — VITERBI -->
+<section class="slide" id="s6">
+  <div class="wrap">
+    <div class="eyebrow r">El algoritmo</div>
+    <h2 class="r d1">Viterbi es el algoritmo<br>que elige el camino más probable.</h2>
+    <p class="lede r d2">Mira las pistas una por una y, en vez de intentar explicarlas todas, se queda siempre con <b style="color:var(--text)">la explicación más probable hasta ese momento</b>. Al final, retrocede sobre sus propios pasos y arma el camino completo.</p>
+
+    <div class="trellis-wrap r d3" id="trellisWrap">
+      <svg viewBox="0 0 600 260" width="600">
+        <!-- lineas tenues de todas las transiciones -->
+        <g stroke="rgba(147,166,214,.3)" stroke-width="1.4" fill="none">
+          <line x1="110" y1="70" x2="300" y2="70"/> <line x1="110" y1="190" x2="300" y2="190"/>
+          <line x1="110" y1="70" x2="300" y2="190"/> <line x1="110" y1="190" x2="300" y2="70"/>
+          <line x1="300" y1="70" x2="490" y2="70"/> <line x1="300" y1="190" x2="490" y2="190"/>
+          <line x1="300" y1="70" x2="490" y2="190"/> <line x1="300" y1="190" x2="490" y2="70"/>
+        </g>
+        <!-- camino ganador: R -> A -> A -->
+        <polyline class="path-glow" points="110,70 300,190 490,190" fill="none" stroke="#49e0ff" stroke-width="4" stroke-linecap="round" stroke-dasharray="430" stroke-dashoffset="430"/>
+
+        <g class="col col1" font-family="Sora" font-weight="700" font-size="16">
+          <circle cx="110" cy="70" r="17" fill="#1a3a66" stroke="#49e0ff" stroke-width="2.5"/><text x="110" y="76" text-anchor="middle" fill="#fff">R</text>
+          <circle cx="110" cy="190" r="14" fill="#101d3a" stroke="rgba(147,166,214,.5)" opacity=".5"/><text x="110" y="195" text-anchor="middle" fill="#93a6d6" opacity=".6">A</text>
+          <text x="110" y="38" text-anchor="middle" fill="#49e0ff" font-size="15">δ ≈ 80%</text>
+          <text x="110" y="225" text-anchor="middle" fill="#93a6d6" font-size="12" opacity=".6">20%</text>
+        </g>
+        <g class="col col2" font-family="Sora" font-weight="700" font-size="16">
+          <circle cx="300" cy="70" r="14" fill="#101d3a" stroke="rgba(147,166,214,.5)" opacity=".5"/><text x="300" y="76" text-anchor="middle" fill="#93a6d6" opacity=".6">R</text>
+          <circle cx="300" cy="190" r="17" fill="#3a1a66" stroke="#a06bff" stroke-width="2.5"/><text x="300" y="196" text-anchor="middle" fill="#fff">A</text>
+          <text x="300" y="38" text-anchor="middle" fill="#93a6d6" font-size="12" opacity=".6">40%</text>
+          <text x="300" y="225" text-anchor="middle" fill="#a06bff" font-size="15">δ ≈ 60%</text>
+        </g>
+        <g class="col col3" font-family="Sora" font-weight="700" font-size="16">
+          <circle cx="490" cy="70" r="14" fill="#101d3a" stroke="rgba(147,166,214,.5)" opacity=".5"/><text x="490" y="76" text-anchor="middle" fill="#93a6d6" opacity=".6">R</text>
+          <circle cx="490" cy="190" r="19" fill="#3a1a66" stroke="#a06bff" stroke-width="3"/><text x="490" y="197" text-anchor="middle" fill="#fff">A</text>
+          <text x="490" y="38" text-anchor="middle" fill="#93a6d6" font-size="12" opacity=".6">18%</text>
+          <text x="490" y="228" text-anchor="middle" fill="#a06bff" font-size="16" font-weight="800">δ ≈ 82%</text>
+        </g>
+        <g class="tlabel" text-anchor="middle">
+          <text x="110" y="248">t₁ (α)</text><text x="300" y="248">t₂ (β)</text><text x="490" y="248">t₃ (β)</text>
+        </g>
+      </svg>
+    </div>
+    <p class="hint" style="margin-top:-4px;">% = confianza relativa de ese estado en ese instante (δ normalizado)</p>
+    <p class="lede r d4" style="margin:4px auto 0; text-align:center; font-family:var(--font-d); font-weight:700; color:var(--text);">
+      Resultado: <span class="accent">Relajado → Atención → Atención</span>
+    </p>
+    <p class="lede r d4" style="margin:6px auto 0; text-align:center; font-family:'Fira Code',monospace; font-size:17px;">
+      Eso es lo que la máquina detecta: <b style="color:var(--cyan)">0</b> → <b style="color:var(--violet)">1</b> → <b style="color:var(--violet)">1</b>
+    </p>
+  </div>
+</section>
+
+<!-- 6b — CODIGO EN VIVO -->
+<section class="slide" id="s6b">
+  <div class="wrap">
+    <div class="eyebrow r">Esto no se quedó solo en la teoría</div>
+    <h2 class="r d1">El mismo código, corriendo.</h2>
+    <p class="lede r d2">El mismo modelo del EEG, decodificado con el Modelo Oculto de Markov y Viterbi, y al lado la actividad 3.2 de la Unidad 3 (Viterbi), reproducidas en Python con <b style="color:var(--text)">hmmlearn</b> y validadas contra lo que ya daba la cátedra en R.</p>
+
+    <div class="r d2" style="display:flex; justify-content:center; margin:18px 0 6px;">
+      <div class="glass" style="padding:12px 22px; display:flex; align-items:center; gap:16px; flex-wrap:wrap; font-family:'Fira Code',monospace; font-size:14px;">
+        <span style="font-family:var(--font-d); font-weight:800; font-size:20px;" class="accent">λ = (A, B, π)</span>
+        <span style="color:var(--text-dim); font-size:12px;">transmat → A &nbsp;·&nbsp; emissionprob → B &nbsp;·&nbsp; startprob → π</span>
+      </div>
+    </div>
+
+    <div class="codepanel r d3">
+      <div class="codebar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div class="tabs">
+          <button data-k="forward" class="active">hmm_eeg.py · Markov oculto + Viterbi (EEG)</button>
+          <button data-k="viterbi">hmmlearn_actividad3_2.py · Viterbi</button>
+        </div>
+      </div>
+      <div class="codebody" id="codebody"></div>
+    </div>
+    <div class="hint r d4">Click en el código para completarlo al instante · click en una pestaña para cambiar de actividad</div>
+    <div class="output" id="codeoutput"></div>
+  </div>
+</section>
+
+<!-- 6c — EL MISMO CODIGO, APLICADO AL ADN -->
+<section class="slide" id="s6c">
+  <div class="wrap">
+    <div class="eyebrow r">El mismo patrón, en el ADN</div>
+    <h2 class="r d1">La misma receta,<br>para encontrar genes.</h2>
+    <p class="lede r d2">Los genes no están repartidos parejo en el ADN: suelen esconderse en regiones con más <b style="color:var(--text)">C y G</b>. El mismo HMM que decodifica Relajado/Atención puede decodificar <b style="color:var(--text)">Gen / No-gen</b>, mirando solo la secuencia de letras A, C, G, T.</p>
+
+    <div class="codepanel r d3">
+      <div class="codebar">
+        <span class="dot r"></span><span class="dot y"></span><span class="dot g"></span>
+        <div class="tabs"><button class="active" style="cursor:default;">adn_genes_hmm.py</button></div>
+      </div>
+      <div class="codebody" id="codebodyDNA"></div>
+    </div>
+    <div class="hint r d4">Click en el código para completarlo al instante</div>
+    <div class="output" id="codeoutputDNA"></div>
+  </div>
+</section>
+
+<!-- 6d — LO MISMO, EN 3D: LA HELICE -->
+<section class="slide" id="s6d">
+  <div class="wrap">
+    <div class="eyebrow r">Lo mismo, en volumen</div>
+    <h2 class="r d1">La misma cadena,<br>vista como una hélice.</h2>
+    <p class="lede r d2">Cada letra es un escalón de una hélice que gira. Lo que Viterbi decodificó en el código anterior —dónde es Gen (G) y dónde no (N)— es exactamente la región que se ve acá marcada en violeta.</p>
+
+    <div class="helix3d-wrap r d3" id="helix3dWrap">
+      <canvas id="helix3dCanvas"></canvas>
+      <div class="helix-legend">
+        <span><i style="background:#38e8ae"></i> ATAT / TATA — no codificante</span>
+        <span><i style="background:#ff33cc"></i> GCGCGCGC — la isla rica en C/G</span>
+      </div>
+      <div class="helix-badge">
+        <b>ISLA RICA EN C/G</b>
+        <span>posiciones 5 a 12 · lo que Viterbi detectó</span>
+        <small>¿Por qué sirve? Ahí se leen codones de a 3 letras, y las regiones ricas en C/G suelen marcar justo los tramos que codifican genes.</small>
+      </div>
+    </div>
+    <p class="lede r d4" style="margin-top:28px; text-align:center; font-family:'Fira Code',monospace; font-size:14px;">
+      ATAT<span class="accent" style="color:var(--violet)">GCGCGCGC</span>TATA &nbsp;→&nbsp; región detectada: <b style="color:var(--violet)">posiciones 5 a 12</b>
+    </p>
+  </div>
+</section>
+
+<!-- 7 — EL SALTO: DESENLACE -->
+<section class="slide" id="s7">
+  <div class="wrap">
+    <div class="eyebrow r">¿Y después qué?</div>
+    <h2 class="r d1">Ese resultado no se queda<br>en una pantalla.</h2>
+    <p class="lede r d2">Se convierte en un simple <b style="color:var(--cyan)">0</b> o <b style="color:var(--violet)">1</b> — y ese bit puede accionar algo real.</p>
+
+    <div class="pipe stagger" id="pipeWrap">
+      <div class="node"><span class="nicon" style="color:var(--cyan)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5h1a3 3 0 0 0 3-3V7a3 3 0 0 0-1-3z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5h-1a3 3 0 0 1-3-3V7a3 3 0 0 1 1-3z"/><line x1="12" y1="7" x2="12" y2="19"/></svg></span>Ondas<br>cerebrales<small>vincha OpenBCI</small></div>
+      <div class="pipe-arrow">→</div>
+      <div class="node"><span class="nicon accent" style="font-family:var(--font-d); font-weight:800; font-size:22px;">λ</span>HMM + Viterbi<small>decodifica R / A</small></div>
+      <div class="pipe-arrow">→</div>
+      <div class="node"><span class="nicon" style="font-family:'Fira Code',monospace; font-weight:700; font-size:18px; color:var(--violet);">01</span>Bit<small>0 / False · 1 / True</small></div>
+      <div class="pipe-arrow">→</div>
+      <div class="node"><span class="nicon" style="color:var(--cyan)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h6l-1 8 9-12h-6l1-8z"/></svg></span>Bluetooth<small>→ placa ESP32</small></div>
+    </div>
+
+    <div class="branches stagger" id="branchWrap">
+      <div class="branch drone"><h4><span class="nicon" style="color:var(--cyan)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="10" width="6" height="4" rx="1"/><line x1="9" y1="11" x2="4" y2="6"/><circle cx="4" cy="5" r="2"/><line x1="15" y1="11" x2="20" y2="6"/><circle cx="20" cy="5" r="2"/><line x1="9" y1="13" x2="4" y2="18"/><circle cx="4" cy="19" r="2"/><line x1="15" y1="13" x2="20" y2="18"/><circle cx="20" cy="19" r="2"/></svg></span> Un dron</h4><p>Despegar, aterrizar, girar.</p><a href="https://www.youtube.com/shorts/Ms8cZSKC2wY" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:5px; margin-top:8px; font-size:12px; font-weight:700; color:var(--cyan); text-decoration:none;">▶ Ver ejemplo</a></div>
+      <div class="branch home"><h4><span class="nicon" style="color:var(--violet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11 12 3l9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/></svg></span> Tu casa</h4><p>Abrir una puerta, encender una luz.</p></div>
+      <div class="branch coma"><h4><span class="nicon" style="color:var(--rose)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a8 8 0 1 1-3.5-6.6L21 4l-1 4.4A7.9 7.9 0 0 1 21 12Z"/><circle cx="8.5" cy="12" r=".6" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r=".6" fill="currentColor" stroke="none"/><circle cx="15.5" cy="12" r=".6" fill="currentColor" stroke="none"/></svg></span> Una voz</h4><p>Responder "sí" o "no" para alguien que no puede hablar.</p><a href="https://www.youtube.com/watch?v=JbWHAIDHUQ4" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:5px; margin-top:8px; font-size:12px; font-weight:700; color:var(--rose); text-decoration:none;">▶ Ver ejemplo</a></div>
+      <div class="branch ela"><h4><span class="nicon" style="color:#ffb84d"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="6" r="3"/><path d="M6 21v-4a5 5 0 0 1 5-5h2a5 5 0 0 1 5 5v4"/></svg></span> ELA</h4><p>Comunicación asistida para esclerosis lateral amiotrófica.</p><a href="https://www.youtube.com/watch?v=_j806JHhCRo" target="_blank" rel="noopener" style="display:inline-flex; align-items:center; gap:5px; margin-top:8px; font-size:12px; font-weight:700; color:#ffb84d; text-decoration:none;">▶ Ver ejemplo</a></div>
+    </div>
+  </div>
+</section>
+
+<!-- 7b — CASO REAL: COMUNICACION ASISTIDA -->
+<section class="slide" id="s7b" style="padding-top:34px; padding-bottom:34px;">
+  <div class="wrap">
+    <div class="eyebrow r">Un caso real: comunicación asistida</div>
+    <h2 class="r d1">Una persona en coma,<br>con algo para decir.</h2>
+    <p class="lede r d2" style="max-width:66ch;">Algunos pacientes en coma conservan <b style="color:var(--text)">conciencia encubierta</b>: siguen ahí adentro, pero no pueden moverse ni hablar. La misma vincha, el mismo HMM y el mismo Viterbi pueden convertir su actividad cerebral en un <b style="color:var(--mint)">Sí</b> o un <b style="color:var(--text-dim)">No</b>.</p>
+
+    <div class="r d3" style="display:flex; justify-content:center; margin-top:14px;">
+      <svg viewBox="0 0 720 300" style="width:100%; max-width:560px; overflow:visible;">
+        <!-- cama -->
+        <rect x="40" y="190" width="360" height="22" rx="8" fill="#0d1733" stroke="rgba(147,166,214,.4)"/>
+        <line x1="55" y1="212" x2="55" y2="235" stroke="rgba(147,166,214,.4)" stroke-width="4" stroke-linecap="round"/>
+        <line x1="385" y1="212" x2="385" y2="235" stroke="rgba(147,166,214,.4)" stroke-width="4" stroke-linecap="round"/>
+        <!-- manta / cuerpo -->
+        <path d="M120 195 Q260 170 380 195 L380 205 Q260 185 120 205 Z" fill="#132248"/>
+        <path d="M110 198 Q250 230 390 198 L390 212 Q250 246 110 212 Z" fill="#152a52" stroke="rgba(147,166,214,.3)"/>
+        <!-- almohada -->
+        <rect x="55" y="165" width="100" height="42" rx="18" fill="#0f1c3a" stroke="rgba(147,166,214,.35)"/>
+        <!-- cabeza -->
+        <ellipse cx="118" cy="168" rx="38" ry="32" fill="#1a2d57" stroke="#49e0ff" stroke-width="1.6"/>
+        <!-- ojo cerrado + nariz -->
+        <path d="M128 165 q8 4 14 0" fill="none" stroke="#9fb3d9" stroke-width="2" stroke-linecap="round"/>
+        <path d="M150 170 q4 4 0 8" fill="none" stroke="#9fb3d9" stroke-width="1.6" stroke-linecap="round"/>
+        <!-- vincha OpenBCI -->
+        <path d="M84 150 Q118 122 154 150" fill="none" stroke="#49e0ff" stroke-width="3.5" stroke-linecap="round"/>
+        <circle class="hero-node" cx="92" cy="146" r="4" fill="#eaf6ff"/>
+        <circle class="hero-node" cx="118" cy="128" r="4" fill="#eaf6ff"/>
+        <circle class="hero-node" cx="146" cy="146" r="4" fill="#eaf6ff"/>
+
+        <!-- ondas de señal, de la vincha al HMM -->
+        <path class="hero-wave w1" d="M170,128 Q210,105 250,118 T330,105" fill="none" stroke="#49e0ff" stroke-width="2.2" stroke-linecap="round"/>
+        <path class="hero-wave w2" d="M170,140 Q210,160 250,148 T330,140" fill="none" stroke="#a06bff" stroke-width="2" stroke-linecap="round" style="animation-delay:.4s"/>
+        <line x1="330" y1="125" x2="375" y2="125" stroke="rgba(73,224,255,.5)" stroke-width="2" stroke-dasharray="5 6"/>
+
+        <!-- caja HMM + Viterbi -->
+        <rect x="375" y="80" width="180" height="90" rx="16" fill="#101d3a" stroke="#49e0ff" stroke-width="2"/>
+        <text x="465" y="118" text-anchor="middle" fill="#49e0ff" font-family="Sora" font-weight="800" font-size="22">λ</text>
+        <text x="465" y="142" text-anchor="middle" fill="#eaf6ff" font-family="Sora" font-weight="700" font-size="14">HMM + Viterbi</text>
+        <text x="465" y="160" text-anchor="middle" fill="#93a6d6" font-family="Manrope" font-size="11">decodifica el estado</text>
+
+        <!-- bluetooth: despues del modelo HMM+Viterbi, antes del bit SI/NO -->
+        <line x1="555" y1="125" x2="628" y2="125" stroke="rgba(73,224,255,.6)" stroke-width="2" stroke-dasharray="4 5"/>
+        <circle cx="628" cy="125" r="14" fill="#0a1430" stroke="#49e0ff" stroke-width="1.5"/>
+        <polyline points="624.9,118.6 633,126.8 628.9,130.6 628.9,114.5 633,118.6 624.9,126.8" fill="none" stroke="#49e0ff" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round"/>
+
+        <!-- salida SI / NO, se van alternando -->
+        <line x1="642" y1="125" x2="660" y2="110" stroke="rgba(147,166,214,.4)" stroke-width="2"/>
+        <line x1="642" y1="125" x2="660" y2="150" stroke="rgba(147,166,214,.4)" stroke-width="2"/>
+
+        <rect x="660" y="90" width="60" height="40" rx="10" fill="rgba(147,166,214,.08)" stroke="rgba(147,166,214,.35)"/>
+        <text x="690" y="116" text-anchor="middle" fill="#93a6d6" font-family="Sora" font-weight="700" font-size="18">SÍ</text>
+        <rect x="660" y="132" width="60" height="38" rx="10" fill="rgba(147,166,214,.08)" stroke="rgba(147,166,214,.35)"/>
+        <text x="690" y="157" text-anchor="middle" fill="#93a6d6" font-family="Sora" font-weight="700" font-size="16">NO</text>
+
+        <g class="sino-blink sino-si">
+          <rect x="660" y="90" width="60" height="40" rx="10" fill="rgba(56,232,174,.16)" stroke="#38e8ae" stroke-width="2.4"/>
+          <text x="690" y="116" text-anchor="middle" fill="#38e8ae" font-family="Sora" font-weight="800" font-size="20">SÍ</text>
+        </g>
+        <g class="sino-blink sino-no">
+          <rect x="660" y="132" width="60" height="38" rx="10" fill="rgba(56,232,174,.16)" stroke="#38e8ae" stroke-width="2.4"/>
+          <text x="690" y="157" text-anchor="middle" fill="#38e8ae" font-family="Sora" font-weight="800" font-size="18">NO</text>
+        </g>
+      </svg>
+    </div>
+    <p class="lede r d4" style="margin:10px auto 0; text-align:center; font-size:14px;">Un bit, otra vez — pero esta vez el bit es, quizás, la primera palabra en años.</p>
+  </div>
+</section>
+
+<!-- 7c — CASOS REALES: OWEN Y GOOGLE/YAHOO -->
+<section class="slide" id="s7c">
+  <div class="wrap">
+    <div class="eyebrow r">Esto ya pasó antes</div>
+    <h2 class="r d1">Apostar por Markov<br>cambió la historia más de una vez.</h2>
+    <p class="lede r d2">No es la primera vez que modelar lo oculto —o lo que viene después— como una cadena de Markov resuelve algo importante. Y estos no son los únicos ejemplos.</p>
+
+    <div class="cases stagger" id="casesWrap">
+      <div class="casecard glass owen">
+        <h4><span class="nicon" style="color:var(--rose)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 4a3 3 0 0 0-3 3 3 3 0 0 0-2 5 3 3 0 0 0 2 5h1a3 3 0 0 0 3-3V7a3 3 0 0 0-1-3z"/><path d="M15 4a3 3 0 0 1 3 3 3 3 0 0 1 2 5 3 3 0 0 1-2 5h-1a3 3 0 0 1-3-3V7a3 3 0 0 1 1-3z"/><line x1="12" y1="7" x2="12" y2="19"/></svg></span>Pacientes en coma <span class="cyear">· Owen, 2006</span></h4>
+        <p>El neurocientífico Adrian Owen le pedía a pacientes en estado vegetativo que imaginen jugar al tenis o caminar por su casa — dos tareas que dejan patrones mentales distintos y detectables. Así, algunos pudieron responder <b style="color:var(--text)">sí o no</b> por primera vez en años.</p>
+      </div>
+      <div class="casecard glass markov">
+        <h4><span class="nicon" style="color:var(--cyan)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="12" x2="5" y2="6"/><line x1="12" y1="12" x2="19" y2="6"/><line x1="12" y1="12" x2="5" y2="18"/><line x1="12" y1="12" x2="19" y2="18"/><circle cx="12" cy="12" r="3"/><circle cx="5" cy="6" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="6" r="1.6" fill="currentColor" stroke="none"/><circle cx="5" cy="18" r="1.6" fill="currentColor" stroke="none"/><circle cx="19" cy="18" r="1.6" fill="currentColor" stroke="none"/></svg></span>Google vs. Yahoo/AltaVista <span class="cyear">· 1998</span></h4>
+        <p>PageRank modeló la navegación en internet como una cadena de Markov: la importancia de cada página es la probabilidad de que un "navegante aleatorio" termine ahí. Ordenar la web por esa probabilidad —no por palabras clave— fue clave para que Google le ganara la carrera a buscadores ya instalados.</p>
+      </div>
+      <div class="casecard glass ia">
+        <h4><span class="nicon" style="color:var(--violet)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="4" cy="12" r="2.3"/><circle cx="12" cy="12" r="2.3"/><circle cx="20" cy="12" r="2.3"/><line x1="6.3" y1="12" x2="9.7" y2="12"/><line x1="14.3" y1="12" x2="17.7" y2="12"/></svg></span>La IA de todos los días <span class="cyear">· hoy</span></h4>
+        <p>No son los únicos casos: los modelos de lenguaje predicen la próxima palabra mirando solo las anteriores, y el aprendizaje por refuerzo modela cada decisión como un <b style="color:var(--text)">Proceso de Decisión de Markov</b>. Buena parte de la IA actual sigue apoyándose en esta misma idea.</p>
+      </div>
+    </div>
+    <p class="lede r d4" style="margin-top:22px; text-align:center;">Tres ejemplos, entre muchos. <b style="color:var(--text)">La misma apuesta:</b> modelar lo que viene después como una cadena de Markov.</p>
+  </div>
+</section>
+
+<!-- 8 — CIERRE -->
+<section class="slide" id="s8">
+  <div class="wrap" style="text-align:center;">
+    <div class="r d1" style="display:flex; flex-direction:column; align-items:center; gap:10px;">
+      <img class="closing-logo" src="assets/logo_unaj.png" alt="UNAJ">
+      <div class="credit">Jorge O. Gamez · Ingeniería en Informática · Bioinformática UNAJ</div>
+      <div class="credit" style="font-family:var(--font-d); font-weight:800; color:var(--text); font-size:30px; margin-top:16px;">Gracias. Preguntas.</div>
+    </div>
+  </div>
+</section>
+
+<script>
+document.documentElement.classList.add('js');
+
+/* ---------- ondas EEG: path sinusoidal animado (lineal/neón) ---------- */
+function wavePath(id, amp, freq, phaseSteps){
+  const el = document.getElementById(id);
+  if(!el) return;
+  const W = 800, H = 30, mid = H/2;
+  let d = `M 0 ${mid}`;
+  const total = W; // un periodo visible, se duplica por CSS (200% width) para loop
+  for(let x=0; x<=total; x+=4){
+    const y = mid + Math.sin((x/total)*Math.PI*2*freq) * amp;
+    d += ` L ${x} ${y.toFixed(2)}`;
+  }
+  // segunda mitad igual (para el translateX -50% infinito sin salto)
+  for(let x=0; x<=total; x+=4){
+    const y = mid + Math.sin((x/total)*Math.PI*2*freq) * amp;
+    d += ` L ${(x+total)} ${y.toFixed(2)}`;
+  }
+  el.setAttribute('d', d);
+}
+wavePath('wDelta', 11, 2);
+wavePath('wTheta', 9, 4);
+wavePath('wAlfa', 8, 7);
+wavePath('wBeta', 6, 12);
+wavePath('wGamma', 4, 20);
+
+/* ---------- red de particulas neon (ambiente) ---------- */
+(function(){
+  const canvas = document.getElementById('net');
+  const ctx = canvas.getContext('2d');
+  const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let w,h,pts;
+  function size(){
+    w = canvas.width = window.innerWidth;
+    h = canvas.height = window.innerHeight;
+  }
+  function init(){
+    size();
+    const n = Math.min(70, Math.floor((w*h)/22000));
+    pts = Array.from({length:n}, ()=>({
+      x:Math.random()*w, y:Math.random()*h,
+      vx:(Math.random()-.5)*.35, vy:(Math.random()-.5)*.35
+    }));
+  }
+  function frame(){
+    ctx.clearRect(0,0,w,h);
+    ctx.fillStyle = '#070c18';
+    ctx.fillRect(0,0,w,h);
+    for(const p of pts){
+      p.x += p.vx; p.y += p.vy;
+      if(p.x<0||p.x>w) p.vx*=-1;
+      if(p.y<0||p.y>h) p.vy*=-1;
+    }
+    for(let i=0;i<pts.length;i++){
+      for(let j=i+1;j<pts.length;j++){
+        const dx=pts[i].x-pts[j].x, dy=pts[i].y-pts[j].y;
+        const dist = Math.sqrt(dx*dx+dy*dy);
+        if(dist<140){
+          ctx.strokeStyle = `rgba(73,224,255,${(1-dist/140)*0.22})`;
+          ctx.lineWidth=1;
+          ctx.beginPath(); ctx.moveTo(pts[i].x,pts[i].y); ctx.lineTo(pts[j].x,pts[j].y); ctx.stroke();
+        }
+      }
+    }
+    for(const p of pts){
+      ctx.beginPath();
+      ctx.fillStyle = 'rgba(160,107,255,.75)';
+      ctx.shadowColor = '#49e0ff'; ctx.shadowBlur = 6;
+      ctx.arc(p.x,p.y,1.6,0,Math.PI*2); ctx.fill();
+    }
+    ctx.shadowBlur = 0;
+    if(!reduce) requestAnimationFrame(frame);
+  }
+  window.addEventListener('resize', init);
+  init();
+  if(reduce){ frame(); } else { requestAnimationFrame(frame); }
+})();
+
+/* ---------- codigo en vivo: datos, resaltado y efecto de tipeo ---------- */
+const CODE = {
+  forward: {
+    text: `# El mismo modelo que venimos usando en todo el proyecto: EEG con
+# dos estados ocultos -Relajado (R) y Atencion (A)- y dos bandas
+# observables -alfa y beta-. Acá se usa el Modelo Oculto de Markov
+# decodificado con Viterbi para encontrar la secuencia de estados
+# mas probable detras de la secuencia de bandas (alfa, beta, beta).
+
+import numpy as np
+from hmmlearn import hmm
+
+estados = ["R", "A"]
+simbolos = ["alfa", "beta"]
+
+# pi: probabilidad de arrancar Relajado o en Atencion
+startprob = np.array([0.6, 0.4])
+
+# A: el cerebro tiende a quedarse un rato en el mismo estado
+transmat = np.array([
+    [0.7, 0.3],   # desde R
+    [0.4, 0.6],   # desde A
+])
+
+# B: R emite mas alfa; A emite mas beta
+emissionprob = np.array([
+    [0.8, 0.2],   # estado R
+    [0.3, 0.7],   # estado A
+])
+
+# modelo armado "a mano", sin entrenar (init_params="")
+model = hmm.CategoricalHMM(n_components=2, n_features=2, init_params="")
+model.startprob_ = startprob
+model.transmat_ = transmat
+model.emissionprob_ = emissionprob
+
+# la misma secuencia de bandas de EEG del ejemplo numerico
+observaciones = ["alfa", "beta", "beta"]
+X = np.array([[simbolos.index(o)] for o in observaciones])
+
+# model.decode(..., algorithm="viterbi") decodifica el Modelo Oculto
+# de Markov: devuelve la UNICA secuencia de estados mas probable
+log_prob, estados_idx = model.decode(X, algorithm="viterbi")
+secuencia = [estados[i] for i in estados_idx]
+
+# el ultimo estado decodificado se traduce en la señal binaria
+# que vimos antes: Atencion = 1 = SI, Relajado = 0 = NO
+resultado = "SI" if secuencia[-1] == "A" else "NO"
+
+print("Observaciones:", observaciones)
+print("Secuencia de estados (Viterbi):", secuencia)
+print("Resultado final:", resultado)`,
+    output: `Observaciones: ['alfa', 'beta', 'beta']
+Secuencia de estados (Viterbi): ['R', 'A', 'A']
+Resultado final: SI
+
+>>> el mismo camino que vimos en el trellis: R -> A -> A <<<`
+  },
+  viterbi: {
+    text: `# Actividad 3.2: repetir el calculo de ejemplo16.R (algoritmo de Viterbi)
+# usando hmmlearn en lugar del paquete HMM de R.
+#
+# Mismo HMM que ejemplo16.R:
+#   Estados ocultos: A, B   |   Simbolos: x, y
+#   startProbs = (0.7, 0.3)
+#   transProbs: A->A 0.1, A->B 0.9, B->A 0.8, B->B 0.2
+#   emissionProbs: A emite x=0.4,y=0.6 | B emite x=0.65,y=0.35
+# Observaciones: x, y, y  ->  R da como resultado: "A" "B" "A"
+
+import numpy as np
+from hmmlearn import hmm
+
+estados = ["A", "B"]
+simbolos = ["x", "y"]
+
+startprob = np.array([0.7, 0.3])
+
+transmat = np.array([
+    [0.1, 0.9],   # desde A
+    [0.8, 0.2],   # desde B
+])
+
+emissionprob = np.array([
+    [0.4, 0.6],    # estado A
+    [0.65, 0.35],  # estado B
+])
+
+model = hmm.CategoricalHMM(n_components=2, n_features=2, init_params="")
+model.startprob_ = startprob
+model.transmat_ = transmat
+model.emissionprob_ = emissionprob
+
+observaciones = ["x", "y", "y"]
+X = np.array([[simbolos.index(o)] for o in observaciones])
+
+# model.decode(..., algorithm="viterbi") SI decodifica: devuelve el
+# UNICO camino de estados ocultos mas probable, no la suma de todos
+log_prob, estados_idx = model.decode(X, algorithm="viterbi")
+secuencia = [estados[i] for i in estados_idx]
+
+print("Observaciones:", observaciones)
+print("Secuencia mas probable (Viterbi):", secuencia)`,
+    output: `Observaciones: ['x', 'y', 'y']
+Secuencia mas probable (Viterbi): ['A', 'B', 'A']
+
+>>> el mismo resultado que da el paquete HMM de R <<<`
+  }
+};
+
+function highlightLine(line){
+  return line.replace(
+    /(#.*$)|("(?:[^"\\]|\\.)*"|'(?:[^'\\]|\\.)*')|(\b\d+\.?\d*\b)|(\bimport\b|\bfrom\b|\bfor\b|\bin\b|\bprint\b)/g,
+    (m, com, str, num, kw) => {
+      if(com) return `<span class="tok-com">${com}</span>`;
+      if(str) return `<span class="tok-str">${str}</span>`;
+      if(num) return `<span class="tok-num">${num}</span>`;
+      if(kw) return `<span class="tok-kw">${kw}</span>`;
+      return m;
+    }
+  );
+}
+
+let codeTimer = null, codeActive = 'forward', codeDone = false;
+function stopTyping(){ if(codeTimer){ clearInterval(codeTimer); codeTimer=null; } }
+
+function typeCode(key){
+  codeActive = key; codeDone = false;
+  document.querySelectorAll('.tabs button').forEach(b=> b.classList.toggle('active', b.dataset.k===key));
+  const body = document.getElementById('codebody');
+  const out = document.getElementById('codeoutput');
+  out.classList.remove('show'); out.textContent='';
+  const lines = CODE[key].text.split('\n');
+  body.innerHTML = '';
+  stopTyping();
+  let i = 0;
+  function addLine(){
+    if(i >= lines.length){
+      stopTyping(); codeDone = true;
+      out.textContent = CODE[key].output;
+      setTimeout(()=> out.classList.add('show'), 150);
+      return;
+    }
+    const prevCursor = body.querySelector('.cursor-blink');
+    if(prevCursor) prevCursor.remove();
+    const div = document.createElement('div');
+    div.className = 'ln';
+    div.innerHTML = highlightLine(lines[i]) + '<span class="cursor-blink"></span>';
+    body.appendChild(div);
+    body.scrollTop = body.scrollHeight;
+    i++;
+  }
+  codeTimer = setInterval(addLine, 90);
+}
+
+function finishTypingNow(){
+  if(codeDone) return;
+  stopTyping();
+  const body = document.getElementById('codebody');
+  const out = document.getElementById('codeoutput');
+  body.innerHTML = CODE[codeActive].text.split('\n').map(highlightLine).map(l=>`<div class="ln">${l}</div>`).join('');
+  out.textContent = CODE[codeActive].output;
+  out.classList.add('show');
+  codeDone = true;
+}
+
+document.querySelectorAll('.tabs button').forEach(b=>{
+  b.addEventListener('click', (e)=>{ e.stopPropagation(); typeCode(b.dataset.k); });
+});
+document.getElementById('codebody').addEventListener('click', finishTypingNow);
+
+let codeStarted = false;
+const codeSection = document.getElementById('s6b');
+if(codeSection){
+  const codeIO = new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{
+      if(e.isIntersecting && !codeStarted){ codeStarted = true; typeCode('forward'); }
+    });
+  }, {threshold:.5});
+  codeIO.observe(codeSection);
+}
+
+/* ---------- pipe / branches: aparicion escalonada (disparada por scroll, sin IntersectionObserver) ---------- */
+let pipePlayed = false;
+function checkPipePlay(){
+  if(pipePlayed) return;
+  const sect = document.getElementById('s7');
+  if(!sect) return;
+  const r = sect.getBoundingClientRect();
+  // si una parte razonable de la diapositiva 7 ya entro en la ventana, disparar
+  if(r.top < window.innerHeight*0.75 && r.bottom > window.innerHeight*0.25){
+    pipePlayed = true;
+    // esperamos a que el scroll/snap termine de asentarse para que la
+    // aparicion se vea como una animacion propia, no mezclada con el scroll
+    setTimeout(()=>{
+      const pipeWrap = document.getElementById('pipeWrap');
+      const branchWrap = document.getElementById('branchWrap');
+      if(pipeWrap) pipeWrap.classList.add('play');
+      if(branchWrap) branchWrap.classList.add('play');
+    }, 450);
+  }
+}
+
+/* ---------- casos reales (Owen / Google-Yahoo): misma logica de disparo por scroll ---------- */
+let casesPlayed = false;
+function checkCasesPlay(){
+  if(casesPlayed) return;
+  const sect = document.getElementById('s7c');
+  if(!sect) return;
+  const r = sect.getBoundingClientRect();
+  if(r.top < window.innerHeight*0.75 && r.bottom > window.innerHeight*0.25){
+    casesPlayed = true;
+    setTimeout(()=>{
+      const wrap = document.getElementById('casesWrap');
+      if(wrap) wrap.classList.add('play');
+    }, 450);
+  }
+}
+
+
+/* ---------- codigo de ADN: mismo patron, tipeo en vivo ---------- */
+const CODE_DNA = {
+  text: `# Mismo patron que en el EEG, ahora sobre una secuencia de ADN.
+# Los genes no se reparten parejo: suelen ser mas ricos en C y G
+# que el resto de la secuencia (regiones "no codificantes").
+
+import numpy as np
+from hmmlearn import hmm
+
+# estados ocultos: G = region genica, N = region no genica
+estados = ["G", "N"]
+# observaciones: las 4 letras del ADN (los 4 nucleotidos)
+# A = Adenina, C = Citosina, G = Guanina, T = Timina
+simbolos = ["A", "C", "G", "T"]
+
+startprob = np.array([0.4, 0.6])
+
+# A: una region (genica o no) dura varias letras antes de cambiar
+transmat = np.array([
+    [0.90, 0.10],   # desde G
+    [0.05, 0.95],   # desde N
+])
+
+# B: G favorece C/G; N favorece A/T (sesgo real de composicion)
+emissionprob = np.array([
+    [0.15, 0.35, 0.35, 0.15],   # estado G
+    [0.35, 0.15, 0.15, 0.35],   # estado N
+])
+
+model = hmm.CategoricalHMM(n_components=2, n_features=4, init_params="")
+model.startprob_ = startprob
+model.transmat_ = transmat
+model.emissionprob_ = emissionprob
+
+secuencia_adn = "ATATGCGCGCGCTATA"
+X = np.array([[simbolos.index(s)] for s in secuencia_adn])
+
+# Viterbi decodifica la region mas probable para cada letra
+log_prob, idx = model.decode(X, algorithm="viterbi")
+decodificado = "".join(estados[i] for i in idx)
+
+print("ADN     :", secuencia_adn)
+print("Estados :", decodificado)`,
+  output: `ADN     : ATATGCGCGCGCTATA
+Estados : NNNNGGGGGGGGNNNN
+
+>>> Viterbi encontro solo la region rica en C/G <<<
+
+Por que importa: ahi el ADN se lee de a 3 letras (codon),
+y cada codon se traduce a un aminoacido. Las regiones
+ricas en C/G suelen marcar justo esos tramos codificantes.`
+};
+
+(function(){
+  const body = document.getElementById('codebodyDNA');
+  const out = document.getElementById('codeoutputDNA');
+  if(!body || !out) return;
+  const lines = CODE_DNA.text.split('\n');
+  let i = 0, timer = null, done = false;
+  function addLine(){
+    if(i >= lines.length){
+      clearInterval(timer); done = true;
+      out.textContent = CODE_DNA.output;
+      setTimeout(()=> out.classList.add('show'), 150);
+      return;
+    }
+    const prevCursor = body.querySelector('.cursor-blink');
+    if(prevCursor) prevCursor.remove();
+    const div = document.createElement('div');
+    div.className = 'ln';
+    div.innerHTML = highlightLine(lines[i]) + '<span class="cursor-blink"></span>';
+    body.appendChild(div);
+    body.scrollTop = body.scrollHeight;
+    i++;
+  }
+  function finishNow(){
+    if(done) return;
+    clearInterval(timer);
+    body.innerHTML = lines.map(highlightLine).map(l=>`<div class="ln">${l}</div>`).join('');
+    out.textContent = CODE_DNA.output;
+    out.classList.add('show');
+    done = true;
+  }
+  body.addEventListener('click', finishNow);
+  let started = false;
+  const sect = document.getElementById('s6c');
+  if(sect){
+    const io4 = new IntersectionObserver((entries)=>{
+      entries.forEach(e=>{ if(e.isIntersecting && !started){ started = true; timer = setInterval(addLine, 90); } });
+    }, {threshold:.5});
+    io4.observe(sect);
+  }
+})();
+
+/* ---------- trellis de Viterbi: animar una vez al entrar en pantalla ---------- */
+(function(){
+  const wrap = document.getElementById('trellisWrap');
+  if(!wrap) return;
+  let played = false;
+  const io2 = new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{ if(e.isIntersecting && !played){ played = true; wrap.classList.add('play'); } });
+  }, {threshold:.5});
+  io2.observe(wrap);
+})();
+
+/* ---------- reveal on scroll (con fallback visible ya cubierto por CSS) ---------- */
+const io = new IntersectionObserver((entries)=>{
+  entries.forEach(e=>{ if(e.isIntersecting) e.target.classList.add('in'); });
+}, {threshold:.35});
+document.querySelectorAll('.r').forEach(el=>io.observe(el));
+
+/* ---------- navegacion: dots, flechas, progreso ---------- */
+const slides = Array.from(document.querySelectorAll('section.slide'));
+const dotsWrap = document.getElementById('dots');
+slides.forEach((s,i)=>{
+  const b = document.createElement('button');
+  b.setAttribute('aria-label','Ir a sección '+(i+1));
+  b.addEventListener('click', ()=> s.scrollIntoView({behavior:'smooth'}));
+  dotsWrap.appendChild(b);
+});
+const dotEls = Array.from(dotsWrap.children);
+
+function currentIndex(){
+  const y = window.scrollY + window.innerHeight/2;
+  let idx=0;
+  slides.forEach((s,i)=>{ if(s.offsetTop <= y) idx=i; });
+  return idx;
+}
+function updateNav(){
+  const idx = currentIndex();
+  dotEls.forEach((d,i)=> d.classList.toggle('active', i===idx));
+  const pct = (window.scrollY)/(document.body.scrollHeight-window.innerHeight)*100;
+  document.getElementById('progress').style.width = (isFinite(pct)?pct:0)+'%';
+  checkPipePlay();
+  checkCasesPlay();
+}
+window.addEventListener('scroll', updateNav, {passive:true});
+updateNav();
+setInterval(()=>{ checkPipePlay(); checkCasesPlay(); }, 400); // red de seguridad por si el scroll no dispara el evento
+
+document.getElementById('down').addEventListener('click', ()=>{
+  const i = Math.min(currentIndex()+1, slides.length-1);
+  slides[i].scrollIntoView({behavior:'smooth'});
+});
+document.getElementById('up').addEventListener('click', ()=>{
+  const i = Math.max(currentIndex()-1, 0);
+  slides[i].scrollIntoView({behavior:'smooth'});
+});
+window.addEventListener('keydown', (e)=>{
+  if(['ArrowDown','PageDown',' '].includes(e.key)){ e.preventDefault(); document.getElementById('down').click(); }
+  if(['ArrowUp','PageUp'].includes(e.key)){ e.preventDefault(); document.getElementById('up').click(); }
+});
+</script>
+
+<!-- helice 3D del ADN: Three.js, estilo visor molecular (PyMOL/Helixa) -->
+<script type="module">
+import * as THREE from './js/vendor/three.module.js';
+
+(function(){
+  const wrap = document.getElementById('helix3dWrap');
+  const canvas = document.getElementById('helix3dCanvas');
+  if(!wrap || !canvas) return;
+
+  // misma secuencia y mismo resultado de Viterbi que el codigo de la diapositiva anterior
+  const secuencia = "ATATGCGCGCGCTATA";
+  const decodificado = "NNNNGGGGGGGGNNNN";
+  const n = secuencia.length;
+  const COLOR_NORMAL = 0x38e8ae, COLOR_ISLA = 0xff33cc;
+
+  const scene = new THREE.Scene();
+  scene.fog = new THREE.Fog(0x070c18, 11, 23);
+  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 100);
+  camera.position.set(0, 0, 15.5);
+
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true });
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.1;
+
+  function resize(){
+    const w = wrap.clientWidth, h = wrap.clientHeight;
+    if(w===0 || h===0) return;
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio||1, 2));
+    renderer.setSize(w, h, false);
+    camera.aspect = w/h;
+    camera.updateProjectionMatrix();
+  }
+
+  scene.add(new THREE.AmbientLight(0x3a4a7a, 1.5));
+  const key = new THREE.DirectionalLight(0xbcd6ff, 1.3);
+  key.position.set(4, 6, 8);
+  scene.add(key);
+  const rim = new THREE.PointLight(0x49e0ff, 1.6, 50);
+  rim.position.set(-7, 1, 5);
+  scene.add(rim);
+  const rim2 = new THREE.PointLight(0xff33cc, 1.2, 50);
+  rim2.position.set(5, 0, 4);
+  scene.add(rim2);
+
+  const dna = new THREE.Group();
+  const radius = 2.1, rise = 0.82, degPerBase = 32 * Math.PI/180;
+
+  // curva helicoidal continua y exacta (sin aproximar por splines) para una cinta lisa, sin "facetas"
+  class HelixCurve extends THREE.Curve{
+    constructor(side){ super(); this.side = side; }
+    getPoint(u, target = new THREE.Vector3()){
+      const t = u * (n-1);
+      const ang = t*degPerBase + this.side*Math.PI;
+      const y = (t - (n-1)/2) * rise;
+      return target.set(Math.cos(ang)*radius, y, Math.sin(ang)*radius);
+    }
+  }
+  function pointAt(side, i){
+    const ang = i*degPerBase + side*Math.PI;
+    const y = (i - (n-1)/2) * rise;
+    return new THREE.Vector3(Math.cos(ang)*radius, y, Math.sin(ang)*radius);
+  }
+
+  const ribbonMat = new THREE.MeshPhysicalMaterial({
+    color:0x3aa0ff, roughness:.3, metalness:.05, clearcoat:.7, clearcoatRoughness:.2,
+    emissive:0x0c2a55, emissiveIntensity:.35
+  });
+  for(let side=0; side<2; side++){
+    const tube = new THREE.Mesh(new THREE.TubeGeometry(new HelixCurve(side), 240, 0.17, 12, false), ribbonMat);
+    dna.add(tube);
+  }
+
+  const rungGeo = new THREE.CylinderGeometry(0.1, 0.1, 1, 10);
+  function placeBetween(mesh, p1, p2){
+    const mid = p1.clone().add(p2).multiplyScalar(0.5);
+    const dir = p2.clone().sub(p1);
+    mesh.scale.set(1, dir.length(), 1);
+    mesh.position.copy(mid);
+    mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0), dir.clone().normalize());
+  }
+
+  function makeLabelSprite(text, color){
+    const cv = document.createElement('canvas'); cv.width = 96; cv.height = 96;
+    const ctx = cv.getContext('2d');
+    ctx.font = '800 64px Sora, Arial, sans-serif';
+    ctx.fillStyle = color; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(text, 48, 52);
+    const tex = new THREE.CanvasTexture(cv);
+    const mat = new THREE.SpriteMaterial({ map:tex, transparent:true, depthWrite:false });
+    const spr = new THREE.Sprite(mat);
+    spr.scale.set(0.62, 0.62, 1);
+    return spr;
+  }
+
+  const glowGeo = new THREE.SphereGeometry(0.17, 16, 16);
+  const haloGeo = new THREE.SphereGeometry(0.32, 16, 16);
+  const matCache = {};
+  function glowMat(hex){
+    if(!matCache[hex]) matCache[hex] = new THREE.MeshBasicMaterial({ color:hex });
+    return matCache[hex];
+  }
+  function haloMat(hex){
+    const k = 'h'+hex;
+    if(!matCache[k]) matCache[k] = new THREE.MeshBasicMaterial({ color:hex, transparent:true, opacity:.28, blending:THREE.AdditiveBlending, depthWrite:false });
+    return matCache[k];
+  }
+
+  for(let i=0;i<n;i++){
+    const p1 = pointAt(0,i), p2 = pointAt(1,i);
+    const esIsla = decodificado[i] === 'G';
+    const hex = esIsla ? COLOR_ISLA : COLOR_NORMAL;
+
+    const rung = new THREE.Mesh(rungGeo, ribbonMat);
+    placeBetween(rung, p1, p2);
+    dna.add(rung);
+
+    [p1,p2].forEach(p=>{
+      const glow = new THREE.Mesh(glowGeo, glowMat(hex)); glow.position.copy(p);
+      const halo = new THREE.Mesh(haloGeo, haloMat(hex)); halo.position.copy(p);
+      dna.add(glow, halo);
+      const label = makeLabelSprite(secuencia[i], '#eaf6ff');
+      label.position.copy(p.clone().multiplyScalar(1.22).setY(p.y));
+      dna.add(label);
+    });
+  }
+
+  dna.scale.setScalar(0.001);
+  scene.add(dna);
+
+  let revealed = false, visible = false, raf = null, popStart = 0;
+  function animate(now){
+    if(revealed){
+      const s = Math.min(1, (now-popStart)/900);
+      const eased = 1 - Math.pow(1-s, 3);
+      dna.scale.setScalar(0.001 + eased*0.999);
+    }
+    dna.rotation.y = now*0.00035;
+    renderer.render(scene, camera);
+    if(visible) raf = requestAnimationFrame(animate);
+  }
+
+  const io = new IntersectionObserver((entries)=>{
+    entries.forEach(e=>{
+      if(e.isIntersecting){
+        if(!revealed){ revealed = true; popStart = performance.now(); }
+        if(!visible){ visible = true; resize(); raf = requestAnimationFrame(animate); }
+      } else if(visible){
+        visible = false;
+        if(raf) cancelAnimationFrame(raf);
+      }
+    });
+  }, {threshold:.3});
+  io.observe(wrap);
+
+  window.addEventListener('resize', resize);
+  resize();
+})();
+</script>
+</body>
+</html>
